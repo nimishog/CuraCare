@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 
-dotenv.config();
+// Tests get their configuration from .env.test only (never the developer's .env).
+if (process.env.NODE_ENV !== 'test') dotenv.config();
 
 const int = (value, fallback) => {
   const n = parseInt(value ?? '', 10);
@@ -108,6 +109,10 @@ if (env.isProduction && env.firebase.authEmulatorHost) {
   // The emulator accepts unsigned tokens: running it in production would let
   // anyone impersonate any user.
   console.error('[env] FIREBASE_AUTH_EMULATOR_HOST must not be set in production.');
+  process.exit(1);
+}
+if (env.isProduction && process.env.EMAIL_OUTBOX_FILE) {
+  console.error('[env] EMAIL_OUTBOX_FILE is a test-only setting and must not be set in production.');
   process.exit(1);
 }
 if (env.isProduction && env.doctorAutoApprove) {

@@ -47,3 +47,7 @@ infra/samconfig.toml
 
 # Local stack runtime (pids, logs)
 .dev/
+
+# Playwright output
+playwright-report/
+test-results/

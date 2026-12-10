@@ -99,17 +99,18 @@ export default function CheckIn({ onFinished }) {
                   {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </Select>
               </Field>
-              <Field label="Language for questions">
+              <fieldset className="space-y-1.5">
+                <legend className="text-sm font-medium text-fg">Language for questions</legend>
                 <div className="flex flex-wrap gap-2">
                   {LANGUAGES.map((l) => (
-                    <button key={l.code} type="button" onClick={() => setLanguage(l.code)}
+                    <button key={l.code} type="button" onClick={() => setLanguage(l.code)} aria-pressed={language === l.code} lang={l.code}
                       className={cn('cursor-pointer rounded-xl border px-4 py-2 text-sm transition-colors',
                         language === l.code ? 'border-brand bg-brand-soft text-brand' : 'border-line text-muted hover:text-fg')}>
                       {l.native}
                     </button>
                   ))}
                 </div>
-              </Field>
+              </fieldset>
               <Button size="lg" className="w-full" disabled={!hospitalId} loading={busy} onClick={start}>
                 Begin <ArrowRight className="size-4" />
               </Button>

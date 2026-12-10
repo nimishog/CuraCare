@@ -16,9 +16,12 @@
     "stack:down": "bash scripts/stack.sh down",
     "stack:restart": "bash scripts/stack.sh restart",
     "stack:status": "bash scripts/stack.sh status",
-    "stack:logs": "bash scripts/stack.sh logs"
+    "stack:logs": "bash scripts/stack.sh logs",
+    "test": "turbo run test",
+    "test:e2e": "playwright test -c e2e/playwright.config.js"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "firebase-tools": "^15.0.0",
     "turbo": "^2.3.0"
   },

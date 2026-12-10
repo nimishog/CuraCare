@@ -133,10 +133,79 @@ Vercel URLs in the SAM `FrontendUrls` parameter (CORS) and redeploy.
 
 ## Tests
 
+| Suite | What it covers | Command |
+|---|---|---|
+| API (56 tests) | OTP sign-in and abuse limits, doctor approval, token revocation, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
+| AI service (31 tests) | Schemas, emergency keywords, question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
+| Browser (15 tests) | Landing page (desktop and mobile), passwordless sign-in, provider queue and patient search, admin charts and health | `npm run test:e2e` (needs the stack running and `seed:demo`) |
+| Live AI (16 tests) | The real Gemini/Groq APIs (costs tokens) | `cd apps/ai-service && .venv/bin/python -m pytest -m live` |
+
+`npm test` at the root runs the API and AI suites. The API tests use their own
+`curacare_test` database, the Firebase emulator, and a deterministic stub AI
+(`apps/node-api/test/support/stubAi.js`), so they are free and repeatable. OTP
+codes are captured by a test-only outbox (`NODE_ENV=test` / `EMAIL_OUTBOX_FILE`),
+which the API refuses to enable in production. Put local overrides (e.g. your
+postgres password) in `apps/node-api/.env.test.local`.
+
+Browser tests need Chromium's system libraries: `npx playwright install --with-deps chromium`.
+
+## Docker
+
 ```bash
-cd apps/ai-service && .venv/bin/python -m pytest -m "not live"   # offline
-cd apps/ai-service && .venv/bin/python -m pytest -m live         # real Gemini/Groq (costs tokens)
+docker compose up --build              # real AI (needs keys in apps/ai-service/.env)
+AI_SERVICE_URL=http://ai-stub:8001 docker compose --profile stub up --build   # no API keys
+docker compose down                    # add -v to delete the database and emulator data
 ```
+
+This runs Postgres + pgvector, the Firebase emulator, a one-shot `db-init`
+(migrations, RLS role, seed and demo data), the AI service, the API and the three
+portals (nginx) on the same ports as `stack:up`, so stop that first. The images
+are:
+
+| Image | Dockerfile | Size |
+|---|---|---|
+| API (non-root, no secrets baked in) | `apps/node-api/Dockerfile` (`tools` target: migrations and seeding) | ~530 MB |
+| AI service | `apps/ai-service/Dockerfile` | ~300 MB |
+| Portal (nginx, SPA routing, security headers) | `docker/web.Dockerfile --build-arg APP=citizen-web` | ~75 MB |
+| Firebase emulator (development only) | `docker/firebase-emulator.Dockerfile` | — |
+
+Production uses Lambda (below); the API and AI images also run on any container
+platform (ECS, Cloud Run, Fly.io) with a managed Postgres and a real Firebase project.
+
+## CI/CD (GitHub Actions)
+
+**CI** (`.github/workflows/ci.yml`) runs on every push and PR, with these jobs in
+parallel: portal builds, AI tests, API tests against Postgres + pgvector, browser
+tests (on failure the Playwright report is uploaded), Lambda bundles + `sam validate --lint`,
+and Docker image builds + `docker compose config`. Dependabot keeps npm, pip,
+Actions and Docker base images current.
+
+**Deploy** (`.github/workflows/deploy.yml`) runs after CI passes on `main` (or
+manually):
+
+1. Neon migrations.
+2. `sam deploy` using AWS OIDC: short-lived credentials, no AWS keys in GitHub.
+3. The three portals on Vercel, built with the new API and WebSocket URLs.
+4. A smoke test.
+
+One-time setup:
+
+1. Create the deploy role:
+   `aws cloudformation deploy --template-file infra/github-oidc.yaml --stack-name curacare-github-oidc --capabilities CAPABILITY_NAMED_IAM --parameter-overrides GitHubOrg=<owner> RepoName=CuraCare`.
+   It can only be assumed by workflows in the `production` environment.
+2. In GitHub, go to Settings → Environments → **production**. Add required
+   reviewers if you want to approve deploys manually, then add:
+
+| Secrets | Variables |
+|---|---|
+| `DATABASE_URL` (Neon pooled), `DATABASE_MIGRATION_URL` (Neon direct) | `AWS_DEPLOY_ROLE_ARN` (output of step 1), `AWS_REGION`, `STACK_NAME` |
+| `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | `FIREBASE_PROJECT_ID`, `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_APP_ID` |
+| `GEMINI_API_KEY`, `GROQ_API_KEY`, `INTERNAL_API_KEY` (random, `openssl rand -hex 32`) | `FRONTEND_URLS` (the 3 portal URLs, comma-separated), `CITIZEN_URL`, `PROVIDER_URL`, `ADMIN_URL` |
+| `SMTP_USER`, `SMTP_PASS` (Gmail App Password) | |
+| `VERCEL_TOKEN` | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_CITIZEN`, `VERCEL_PROJECT_ID_PROVIDER`, `VERCEL_PROJECT_ID_ADMIN` |
+
+The Vercel job is skipped until `VERCEL_ORG_ID` is set. If you prefer Vercel's
+Git integration instead, leave it unset.
 
 ## Security notes
 

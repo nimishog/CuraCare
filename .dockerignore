@@ -1,0 +1,19 @@
+# Keep build contexts small and secrets out of images
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/dist
+.git
+.dev
+.turbo
+.aws-build
+.aws-sam
+playwright-report
+test-results
+# never bake local secrets into images
+**/.env
+**/.env.*
+!**/.env.example
+!apps/node-api/.env.test
+infra/samconfig.toml

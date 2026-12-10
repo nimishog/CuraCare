@@ -77,6 +77,9 @@ export async function answerAboutPatient(db, { patientId, question, history = []
     }),
   ]);
 
+  // Keep similarity order: the most relevant record goes first to the model.
+  if (ids.length) records.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+
   const contexts = [
     ...records.map((r) => ({ id: `record:${r.id}`, date: r.visitDate.toISOString().slice(0, 10), text: recordText(r) })),
     ...recentSessions

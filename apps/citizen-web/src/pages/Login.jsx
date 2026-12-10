@@ -58,8 +58,12 @@ export default function Login({ sessionError }) {
         await api('/api/auth/patient/send-otp', { method: 'POST', body: { email }, auth: false });
         setCooldown(60);
       } catch (err) {
-        // A code was sent moments ago: continue to the code screen.
-        if (!(err.status === 429 && err.body?.details?.cooldownRemaining)) throw err;
+        // A code was sent moments ago: continue to the code screen and show
+        // how long until another one can be requested.
+        const wait = err.status === 429 && err.body?.details?.cooldownRemaining;
+        if (!wait) throw err;
+        setCooldown(wait);
+        setInfo('We already sent you a code recently. Use that code, or request a new one when the timer ends.');
       }
       setStep('code');
     });

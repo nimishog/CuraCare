@@ -1,0 +1,165 @@
+name: Deploy
+
+# Runs after CI succeeds on main (or manually). Order:
+#   1. database migrations (Neon)  2. backend (AWS SAM, via OIDC: no stored AWS keys)
+#   3. portals (Vercel)            4. smoke test
+# Configure the `production` environment in GitHub (Settings > Environments) with the
+# secrets and variables listed in Readme.md; add required reviewers for manual approval.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 22
+  PYTHON_VERSION: '3.13'
+
+jobs:
+  migrate:
+    name: Database migrations
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci --workspace @curacare/node-api --include-workspace-root=false
+      - run: npx prisma migrate deploy
+        working-directory: apps/node-api
+        env:
+          DATABASE_MIGRATION_URL: ${{ secrets.DATABASE_MIGRATION_URL }}
+
+  backend:
+    name: Backend (AWS Lambda)
+    needs: migrate
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # OIDC token for AWS
+    outputs:
+      api_url: ${{ steps.outputs.outputs.api_url }}
+      ws_url: ${{ steps.outputs.outputs.ws_url }}
+    env:
+      STACK_NAME: ${{ vars.STACK_NAME || 'curacare-prod' }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '${{ env.PYTHON_VERSION }}' }
+      - uses: aws-actions/setup-sam@v2
+        with: { use-installer: true }
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - run: npm ci
+      - run: npm run build:lambda
+      - name: sam deploy
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
+          FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          INTERNAL_API_KEY: ${{ secrets.INTERNAL_API_KEY }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          FRONTEND_URLS: ${{ vars.FRONTEND_URLS }}
+        run: |
+          sam deploy \
+            --template-file infra/template.yaml \
+            --stack-name "$STACK_NAME" \
+            --region "$AWS_REGION" \
+            --resolve-s3 \
+            --capabilities CAPABILITY_IAM \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides \
+              "Stage=prod" \
+              "DatabaseUrl=$DATABASE_URL" \
+              "FirebaseProjectId=$FIREBASE_PROJECT_ID" \
+              "FirebaseClientEmail=$FIREBASE_CLIENT_EMAIL" \
+              "FirebasePrivateKey=$FIREBASE_PRIVATE_KEY" \
+              "GeminiApiKey=$GEMINI_API_KEY" \
+              "GroqApiKey=$GROQ_API_KEY" \
+              "InternalApiKey=$INTERNAL_API_KEY" \
+              "SmtpUser=$SMTP_USER" \
+              "SmtpPass=$SMTP_PASS" \
+              "FrontendUrls=$FRONTEND_URLS"
+      - id: outputs
+        name: Read stack outputs
+        run: |
+          out() { aws cloudformation describe-stacks --stack-name "$STACK_NAME" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          echo "api_url=$(out ApiUrl | sed 's#/$##')" >> "$GITHUB_OUTPUT"
+          echo "ws_url=$(out WebSocketUrl)" >> "$GITHUB_OUTPUT"
+
+  frontends:
+    name: Portal (${{ matrix.app }})
+    needs: backend
+    # Skipped until Vercel is configured; alternatively use Vercel's Git integration.
+    if: vars.VERCEL_ORG_ID != ''
+    runs-on: ubuntu-latest
+    environment: production
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: citizen-web
+            project: VERCEL_PROJECT_ID_CITIZEN
+          - app: provider-web
+            project: VERCEL_PROJECT_ID_PROVIDER
+          - app: admin-web
+            project: VERCEL_PROJECT_ID_ADMIN
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars[matrix.project] }}
+      # Public build-time config, kept in sync with the backend outputs
+      VITE_API_URL: ${{ needs.backend.outputs.api_url }}
+      VITE_WS_URL: ${{ needs.backend.outputs.ws_url }}
+      VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+      VITE_FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+      VITE_CITIZEN_URL: ${{ vars.CITIZEN_URL }}
+      VITE_PROVIDER_URL: ${{ vars.PROVIDER_URL }}
+      VITE_ADMIN_URL: ${{ vars.ADMIN_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm install --global vercel@latest
+      - run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+      - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+      - run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+
+  smoke:
+    name: Smoke test
+    needs: [backend, frontends]
+    if: always() && needs.backend.result == 'success' && needs.frontends.result != 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: API health and catalog
+        env:
+          API: ${{ needs.backend.outputs.api_url }}
+        run: |
+          curl -fsS "$API/health"
+          curl -fsS "$API/api/catalog/hospitals" | head -c 300
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$API/api/citizen/history")" = 401

@@ -1,0 +1,146 @@
+# Full CuraCare stack in containers (local development / demos / self-hosting).
+#
+#   docker compose up --build                 # real AI service (needs apps/ai-service/.env with API keys)
+#   AI_SERVICE_URL=http://ai-stub:8001 \
+#     docker compose --profile stub up --build # no API keys: deterministic stub AI
+#   docker compose down                       # stop (add -v to also delete the database)
+#
+# Portals: http://localhost:5180 (citizen), :5181 (provider), :5182 (admin); API :5000.
+# Uses the same ports as `npm run stack:up`, so stop that first.
+# Demo accounts are created by db-init (SEED_DEMO=false to skip); see Readme.md.
+
+name: curacare
+
+x-api-env: &api-env
+  NODE_ENV: development
+  DATABASE_URL: postgresql://curacare_app:curacare_app@postgres:5432/curacare
+  DATABASE_MIGRATION_URL: postgresql://postgres:postgres@postgres:5432/curacare
+  DB_POOL_MAX: '10'
+  FIREBASE_PROJECT_ID: demo-curacare
+  FIREBASE_AUTH_EMULATOR_HOST: firebase:9099
+  AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai:8001}
+  AI_INTERNAL_API_KEY: ${AI_INTERNAL_API_KEY:-compose-internal-key}
+
+x-web: &web
+  build: &web-build
+    context: .
+    dockerfile: docker/web.Dockerfile
+  restart: unless-stopped
+  depends_on:
+    api:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: curacare
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d curacare"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  firebase:
+    build:
+      context: .
+      dockerfile: docker/firebase-emulator.Dockerfile
+    restart: unless-stopped
+    ports:
+      - "9099:9099" # the browser signs in against the emulator directly
+    volumes:
+      - firebase-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9099/').then(()=>process.exit(0)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  db-init:
+    build:
+      context: .
+      dockerfile: apps/node-api/Dockerfile
+      target: tools
+    environment:
+      <<: *api-env
+      SEED_DEMO: ${SEED_DEMO:-true}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      firebase:
+        condition: service_healthy
+    restart: "no"
+
+  ai:
+    build: apps/ai-service
+    restart: unless-stopped
+    env_file:
+      - path: apps/ai-service/.env
+        required: false
+    environment:
+      INTERNAL_API_KEY: ${AI_INTERNAL_API_KEY:-compose-internal-key}
+
+  ai-stub:
+    profiles: [stub]
+    build:
+      context: .
+      dockerfile: apps/node-api/Dockerfile
+      target: tools
+    command: ["node", "test/support/stubAi.js", "--port", "8001", "--key", "${AI_INTERNAL_API_KEY:-compose-internal-key}"]
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/node-api/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+      FRONTEND_URL: http://localhost:5180,http://localhost:5181,http://localhost:5182
+      DOCTOR_AUTO_APPROVE: 'true'
+      # Optional: real OTP emails (Gmail App Password). Without them, codes are printed in `docker compose logs api`.
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: '465'
+      SMTP_SECURE: 'true'
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+    ports:
+      - "5000:5000"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      firebase:
+        condition: service_healthy
+
+  citizen:
+    <<: *web
+    build:
+      <<: *web-build
+      args: { APP: citizen-web }
+    ports:
+      - "5180:80"
+
+  provider:
+    <<: *web
+    build:
+      <<: *web-build
+      args: { APP: provider-web }
+    ports:
+      - "5181:80"
+
+  admin:
+    <<: *web
+    build:
+      <<: *web-build
+      args: { APP: admin-web }
+    ports:
+      - "5182:80"
+
+volumes:
+  pgdata:
+  firebase-data:

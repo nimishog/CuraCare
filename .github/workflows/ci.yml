@@ -1,0 +1,169 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 22
+  PYTHON_VERSION: '3.13'
+
+jobs:
+  build:
+    name: Build portals
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci
+      - run: npx turbo run build
+        env:
+          VITE_API_URL: http://localhost:5000
+          VITE_FIREBASE_PROJECT_ID: demo-curacare
+
+  ai-service:
+    name: AI service tests
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: apps/ai-service }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: apps/ai-service/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -m "not live" -q
+
+  api:
+    name: API tests (Postgres + RLS + Firebase emulator)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci
+      - name: Start Firebase Auth emulator
+        run: |
+          npx firebase emulators:start --only auth --project demo-curacare > emulator.log 2>&1 &
+          timeout 90 bash -c 'until curl -sf http://localhost:9099/ >/dev/null; do sleep 1; done'
+      - name: Create test database (migrations, RLS, app role)
+        run: npm run test:db --workspace @curacare/node-api
+      - run: npm test --workspace @curacare/node-api
+      - if: failure()
+        run: cat emulator.log
+
+  e2e:
+    name: Browser tests (Playwright)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: curacare }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      # API (development mode: Firebase emulator, stub AI, OTP outbox file)
+      NODE_ENV: development
+      DATABASE_URL: postgresql://curacare_app:curacare_app@localhost:5432/curacare
+      DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/curacare
+      FIREBASE_PROJECT_ID: demo-curacare
+      FIREBASE_AUTH_EMULATOR_HOST: localhost:9099
+      AI_SERVICE_URL: http://localhost:8001
+      AI_INTERNAL_API_KEY: ci-internal-key
+      FRONTEND_URL: http://localhost:5180,http://localhost:5181,http://localhost:5182
+      DOCTOR_AUTO_APPROVE: 'true'
+      EMAIL_OUTBOX_FILE: ${{ github.workspace }}/otp-outbox.jsonl
+      # Portals
+      VITE_API_URL: http://localhost:5000
+      VITE_WS_URL: ws://localhost:5000/ws
+      VITE_FIREBASE_API_KEY: demo-api-key
+      VITE_FIREBASE_AUTH_DOMAIN: demo-curacare.firebaseapp.com
+      VITE_FIREBASE_PROJECT_ID: demo-curacare
+      VITE_FIREBASE_AUTH_EMULATOR_URL: http://localhost:9099
+      VITE_CITIZEN_URL: http://localhost:5180
+      VITE_PROVIDER_URL: http://localhost:5181
+      VITE_ADMIN_URL: http://localhost:5182
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx turbo run build
+      - name: Start emulator, stub AI, API and portals
+        run: |
+          npx firebase emulators:start --only auth --project demo-curacare > emulator.log 2>&1 &
+          node apps/node-api/test/support/stubAi.js --port 8001 --key "$AI_INTERNAL_API_KEY" > ai.log 2>&1 &
+          timeout 90 bash -c 'until curl -sf http://localhost:9099/ >/dev/null; do sleep 1; done'
+          SEED_DEMO=true npm run db:init --workspace @curacare/node-api
+          (cd apps/node-api && node src/server.js > ../../api.log 2>&1 &)
+          for app in citizen-web provider-web admin-web; do (cd apps/$app && npx vite preview > ../../$app.log 2>&1 &); done
+          for p in 5000/health 5180 5181 5182; do
+            timeout 60 bash -c "until curl -sf http://localhost:$p >/dev/null; do sleep 1; done"
+          done
+      - run: npm run test:e2e
+        env: { CI: 'true' }
+      - if: failure()
+        run: tail -n 100 api.log emulator.log ai.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  lambda:
+    name: Lambda bundles + SAM validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '${{ env.PYTHON_VERSION }}' }
+      - uses: aws-actions/setup-sam@v2
+        with: { use-installer: true }
+      - run: npm ci
+      - run: npm run build:lambda
+      - name: 'Bundle sizes (Lambda limit is 250 MB unzipped)'
+        run: du -sh .aws-build/*
+      - run: sam validate --lint --template-file infra/template.yaml --region ap-south-1
+      - run: sam validate --lint --template-file infra/github-oidc.yaml --region ap-south-1
+
+  docker:
+    name: Docker images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: API
+        uses: docker/build-push-action@v6
+        with: { context: ., file: apps/node-api/Dockerfile, push: false, cache-from: type=gha, cache-to: 'type=gha,mode=max' }
+      - name: AI service
+        uses: docker/build-push-action@v6
+        with: { context: apps/ai-service, push: false, cache-from: type=gha, cache-to: 'type=gha,mode=max' }
+      - name: Citizen portal
+        uses: docker/build-push-action@v6
+        with: { context: ., file: docker/web.Dockerfile, build-args: APP=citizen-web, push: false, cache-from: type=gha, cache-to: 'type=gha,mode=max' }
+      - name: Compose file is valid
+        run: docker compose config --quiet

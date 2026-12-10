@@ -18,7 +18,10 @@
     "test-email": "node scripts/testEmail.js",
     "db:setup-role": "psql \"${DATABASE_MIGRATION_URL%%\\?*}\" -v ON_ERROR_STOP=1 -f scripts/setup-app-role.sql",
     "build:lambda": "node scripts/buildLambda.js",
-    "seed:demo": "node scripts/seedDemo.js"
+    "seed:demo": "node scripts/seedDemo.js",
+    "test": "node --env-file=.env.test --env-file-if-exists=.env.test.local --test --test-concurrency=1 --test-timeout=60000 \"test/**/*.test.js\"",
+    "test:db": "node --env-file=.env.test --env-file-if-exists=.env.test.local scripts/testDbSetup.js",
+    "db:init": "node scripts/dbInit.js"
   },
   "engines": {
     "node": ">=20.0.0"

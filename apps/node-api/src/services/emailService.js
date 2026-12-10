@@ -1,5 +1,12 @@
+import { appendFileSync } from 'node:fs';
 import nodemailer from 'nodemailer';
 import env from '../config/env.js';
+
+// Test-only outbox: OTP emails are recorded instead of sent, so automated
+// tests can read the code. Refused in production (see config/env.js).
+export const testOutbox = [];
+const outboxFile = process.env.EMAIL_OUTBOX_FILE;
+const captureEmails = process.env.NODE_ENV === 'test' || Boolean(outboxFile);
 
 const { smtp, emailjs } = env.email;
 
@@ -27,6 +34,7 @@ const PURPOSE_TEXT = {
 };
 
 export function emailTransportName() {
+  if (captureEmails) return 'test outbox';
   if (transporter) return `smtp (${smtp.host})`;
   if (emailjsConfigured) return 'emailjs';
   return env.isProduction ? 'none' : 'console (dev)';
@@ -62,6 +70,13 @@ async function sendViaEmailJS(to, code) {
 export async function sendOtpEmail(to, code, purpose) {
   const action = PURPOSE_TEXT[purpose] || 'continue';
 
+  if (captureEmails) {
+    const message = { to, code, purpose, sentAt: new Date().toISOString() };
+    testOutbox.push(message);
+    if (outboxFile) appendFileSync(outboxFile, `${JSON.stringify(message)}\n`);
+    return;
+  }
+
   if (transporter) {
     await transporter.sendMail({
       from: env.email.from,
@@ -81,7 +96,7 @@ export async function sendOtpEmail(to, code, purpose) {
   if (env.isProduction) {
     throw new Error('No email transport configured (set SMTP_* variables)');
   }
-  console.log(`[OTP][dev] ${purpose} code for ${to}: ${code}  (configure SMTP_* in .env to send real emails)`);
+  console.log(`[OTP][dev] ${new Date().toISOString()} ${purpose} code for ${to}: ${code}  (configure SMTP_* in .env to send real emails)`);
 }
 
 export async function verifyEmailTransport() {
