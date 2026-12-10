@@ -1,0 +1,325 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  extensions = [vector]
+}
+
+enum Role {
+  ADMIN
+  DOCTOR
+  PATIENT
+}
+
+// PENDING   -> intake questionnaire in progress
+// COMPLETED -> intake finished, awaiting doctor review
+// ESCALATED -> emergency detected, needs immediate attention
+// VERIFIED  -> reviewed and closed by a doctor
+enum SessionStatus {
+  PENDING
+  COMPLETED
+  ESCALATED
+  VERIFIED
+}
+
+model User {
+  id            String          @id @default(uuid())
+  firebaseUid   String          @unique
+  loginId       String          @unique // D_100001 / P_100001
+  role          Role
+  isActive      Boolean         @default(true)
+  emailVerified Boolean         @default(false)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  deletedAt     DateTime?
+
+  doctorProfile DoctorProfile?
+  patientProfile PatientProfile?
+
+  @@index([firebaseUid])
+  @@index([loginId])
+  @@index([emailVerified])
+}
+
+model DoctorProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  doctorId       String   @unique // Human-readable ID
+  fullName       String
+  email          String   @unique
+  specialization String
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  deletedAt      DateTime?
+
+  hospitals      HospitalDoctor[]
+  departments    DoctorDepartment[]
+  records        MedicalRecord[]
+  sessions       IntakeSession[]
+  alerts         EmergencyAlert[]
+
+  @@index([doctorId])
+  @@index([email])
+}
+
+model PatientProfile {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  patientId    String   @unique // Human-readable ID
+  fullName     String
+  email        String   @unique
+  dateOfBirth  DateTime
+  bloodType    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  deletedAt    DateTime?
+
+  records      MedicalRecord[]
+  sessions     IntakeSession[]
+  hospitals    PatientHospital[]
+
+  @@index([patientId])
+  @@index([email])
+}
+
+model Hospital {
+  id          String   @id @default(uuid())
+  name        String
+  address     String
+  city        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+
+  doctors     HospitalDoctor[]
+  departments HospitalDepartment[]
+  patients    PatientHospital[]
+  records     MedicalRecord[]
+  sessions    IntakeSession[]
+
+  @@index([name])
+}
+
+model Department {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+
+  hospitals   HospitalDepartment[]
+  doctors     DoctorDepartment[]
+  sessions    IntakeSession[]
+
+  @@index([name])
+}
+
+model HospitalDoctor {
+  id          String   @id @default(uuid())
+  hospitalId  String
+  hospital    Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  doctorId    String
+  doctor      DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([hospitalId, doctorId])
+  @@index([hospitalId])
+  @@index([doctorId])
+}
+
+model HospitalDepartment {
+  id           String     @id @default(uuid())
+  hospitalId   String
+  hospital     Hospital   @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@unique([hospitalId, departmentId])
+  @@index([hospitalId])
+  @@index([departmentId])
+}
+
+model DoctorDepartment {
+  id           String     @id @default(uuid())
+  doctorId     String
+  doctor       DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@unique([doctorId, departmentId])
+  @@index([doctorId])
+  @@index([departmentId])
+}
+
+model PatientHospital {
+  id          String   @id @default(uuid())
+  patientId   String
+  patient     PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospitalId  String
+  hospital    Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([patientId, hospitalId])
+  @@index([patientId])
+  @@index([hospitalId])
+}
+
+// A clinical visit: the junction between patient, doctor and hospital.
+// Created when a doctor logs a visit or closes an intake session.
+model MedicalRecord {
+  id           String    @id @default(uuid())
+  visitDate    DateTime  @default(now())
+  diagnosis    String
+  treatment    String?   @db.Text
+  duration     Int       @default(0)
+  notes        String?   @db.Text
+  prescription Json?
+  // Gemini embedding of the record text for RAG (cosine similarity, HNSW index)
+  embedding    Unsupported("vector(768)")?
+  embeddedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  patientId    String
+  patient      PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  doctorId     String
+  doctor       DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  hospitalId   String?
+  hospital     Hospital? @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+
+  sessionId    String?        @unique
+  session      IntakeSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([patientId, visitDate])
+  @@index([doctorId])
+  @@index([hospitalId])
+}
+
+model IntakeSession {
+  id                String         @id @default(uuid())
+  patientId         String
+  patient           PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId          String?
+  doctor            DoctorProfile? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  hospitalId        String?
+  hospital          Hospital?      @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+  departmentId      String?
+  department        Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  sourceLanguage    String         @default("en")
+  rawTranscript     String         @default("") @db.Text
+  structuredAiData  Json           @default("{}")
+  status            SessionStatus  @default(PENDING)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  deletedAt         DateTime?
+
+  prescriptions     PrescriptionDocument[]
+  alerts            EmergencyAlert[]
+  questions         SessionQuestion[]
+  record            MedicalRecord?
+
+  @@index([patientId])
+  @@index([doctorId])
+  @@index([hospitalId])
+  @@index([departmentId])
+  @@index([status])
+}
+
+model PrescriptionDocument {
+  id            String        @id @default(uuid())
+  sessionId     String
+  session       IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  extractedText String        @db.Text
+  createdAt     DateTime      @default(now())
+  deletedAt     DateTime?
+
+  @@index([sessionId])
+}
+
+model EmergencyAlert {
+  id             String        @id @default(uuid())
+  sessionId      String
+  session        IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  doctorId       String?
+  doctor         DoctorProfile? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  flaggedReason  String
+  resolved       Boolean       @default(false)
+  resolvedAt     DateTime?
+  resolvedBy     String?       // Doctor userId who resolved
+  actionTaken    String?
+  acknowledgedAt DateTime?
+  escalatedAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  deletedAt      DateTime?
+
+  @@index([sessionId])
+  @@index([doctorId])
+  @@index([resolved])
+  @@index([escalatedAt])
+}
+
+model SessionQuestion {
+  id             String        @id @default(uuid())
+  sessionId      String
+  session        IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  question       String
+  questionType   String        @default("free_text")
+  options        Json?
+  answer         String?
+  questionNumber Int
+  createdAt      DateTime      @default(now())
+  answeredAt     DateTime?
+
+  @@unique([sessionId, questionNumber])
+  @@index([sessionId])
+}
+
+// One-time email codes (replaces Redis so nothing runs while idle).
+model OtpCode {
+  id         String    @id @default(uuid())
+  email      String
+  purpose    String
+  codeHash   String
+  attempts   Int       @default(0)
+  requestIp  String?
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([email, purpose, createdAt])
+  @@index([requestIp, createdAt])
+}
+
+// Short-lived ticket proving a patient verified their email, used to finish sign-up.
+model RegistrationTicket {
+  tokenHash String   @id
+  email     String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+// Live WebSocket connections (API Gateway WebSocket API or the local dev server)
+// and the rooms each one is subscribed to.
+model WsConnection {
+  connectionId String   @id
+  userId       String?
+  rooms        String[]
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([rooms], type: Gin)
+  @@index([expiresAt])
+}

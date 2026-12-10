@@ -1,0 +1,22 @@
+# Copy to infra/samconfig.toml (git-ignored) and fill in. Then: npm run build:lambda && sam deploy
+version = 0.1
+[default.deploy.parameters]
+stack_name = "curacare-prod"
+region = "ap-south-1"
+capabilities = "CAPABILITY_IAM"
+resolve_s3 = true
+confirm_changeset = true
+template_file = "template.yaml"
+parameter_overrides = [
+  "Stage=prod",
+  "DatabaseUrl=postgresql://...-pooler.../neondb?sslmode=require",
+  "FirebaseProjectId=your-project",
+  "FirebaseClientEmail=firebase-adminsdk-...@your-project.iam.gserviceaccount.com",
+  "FirebasePrivateKey=-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----\\n",
+  "GeminiApiKey=...",
+  "GroqApiKey=...",
+  "InternalApiKey=<openssl rand -hex 32>",
+  "SmtpUser=you@gmail.com",
+  "SmtpPass=<gmail app password>",
+  "FrontendUrls=https://curacare.vercel.app,https://curacare-provider.vercel.app,https://curacare-admin.vercel.app",
+]

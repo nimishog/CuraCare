@@ -1,0 +1,16 @@
+{
+  "name": "@curacare/ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./assets/*": "./assets/*"
+  },
+  "peerDependencies": {
+    "lucide-react": "*",
+    "motion": "*",
+    "react": "^18 || ^19",
+    "react-dom": "^18 || ^19"
+  }
+}

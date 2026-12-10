@@ -1,0 +1,46 @@
+import express from 'express';
+import { validate } from '../middleware/validate.js';
+import { firebaseAuthMiddleware } from '../middleware/authMiddleware.js';
+import { authorizeRole } from '../middleware/roleMiddleware.js';
+import { idParams } from '../schemas/common.js';
+import {
+  hospitalBody,
+  hospitalUpdateBody,
+  departmentBody,
+  listQuery,
+  hospitalDepartmentParams,
+  hospitalDoctorParams,
+  doctorParams,
+  doctorStatusBody,
+  listDoctorsQuery,
+} from '../schemas/adminSchema.js';
+import * as admin from '../controllers/adminController.js';
+
+const router = express.Router();
+
+// Admin accounts are created with `npm run create-admin`.
+router.use(firebaseAuthMiddleware, authorizeRole('ADMIN'));
+
+router.get('/analytics/overview', admin.analyticsOverview);
+router.get('/analytics/facilities', admin.facilityMetrics);
+router.get('/system/health', admin.systemHealth);
+
+router.post('/hospitals', validate({ body: hospitalBody }), admin.createHospital);
+router.get('/hospitals', validate({ query: listQuery }), admin.listHospitals);
+router.get('/hospitals/:id', validate({ params: idParams }), admin.getHospital);
+router.patch('/hospitals/:id', validate({ params: idParams, body: hospitalUpdateBody }), admin.updateHospital);
+router.delete('/hospitals/:id', validate({ params: idParams }), admin.deleteHospital);
+
+router.post('/departments', validate({ body: departmentBody }), admin.createDepartment);
+router.get('/departments', validate({ query: listQuery }), admin.listDepartments);
+
+router.post('/hospitals/:hospitalId/departments/:departmentId', validate({ params: hospitalDepartmentParams }), admin.linkHospitalDepartment);
+router.delete('/hospitals/:hospitalId/departments/:departmentId', validate({ params: hospitalDepartmentParams }), admin.unlinkHospitalDepartment);
+
+router.post('/hospitals/:hospitalId/doctors/:doctorId', validate({ params: hospitalDoctorParams }), admin.linkHospitalDoctor);
+router.delete('/hospitals/:hospitalId/doctors/:doctorId', validate({ params: hospitalDoctorParams }), admin.unlinkHospitalDoctor);
+
+router.get('/doctors', validate({ query: listDoctorsQuery }), admin.listDoctors);
+router.patch('/doctors/:doctorId/status', validate({ params: doctorParams, body: doctorStatusBody }), admin.setDoctorStatus);
+
+export default router;

@@ -1,0 +1,64 @@
+import pg from 'pg';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '@prisma/client';
+import env from './env.js';
+
+const pool = new pg.Pool({
+  connectionString: env.databaseUrl,
+  max: env.dbPoolMax,
+  idleTimeoutMillis: 10_000,
+});
+
+// Raw client. Every table holding patient data has FORCE ROW LEVEL SECURITY,
+// so queries through this client without a context see no rows. Use one of
+// the context-aware clients below instead.
+export const basePrisma = new PrismaClient({ adapter: new PrismaPg(pool) });
+
+const setContextSql = (ctx) => basePrisma.$executeRaw`
+  SELECT set_config('app.role', ${ctx.role}, true),
+         set_config('app.user_id', ${ctx.userId ?? ''}, true),
+         set_config('app.patient_id', ${ctx.patientId ?? ''}, true)`;
+
+/**
+ * Returns a Prisma client whose every query runs in a transaction that first
+ * sets the RLS context (app.role / app.user_id / app.patient_id).
+ * ctx.role: 'patient' | 'doctor' | 'admin' | 'system'
+ */
+export function scopedPrisma(ctx) {
+  const client = basePrisma.$extends({
+    query: {
+      async $allOperations({ args, query }) {
+        const [, result] = await basePrisma.$transaction([setContextSql(ctx), query(args)]);
+        return result;
+      },
+    },
+  });
+
+  /**
+   * Interactive transaction under the same context, for multi-step atomic
+   * work. Do not await slow external calls (AI) inside it.
+   */
+  client.tx = (fn, options) =>
+    basePrisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        SELECT set_config('app.role', ${ctx.role}, true),
+               set_config('app.user_id', ${ctx.userId ?? ''}, true),
+               set_config('app.patient_id', ${ctx.patientId ?? ''}, true)`;
+      return fn(tx);
+    }, options);
+
+  return client;
+}
+
+// Context for internal work that legitimately spans patients: auth lookups,
+// doctor assignment, emergency escalation, OTP storage, WebSocket registry.
+export const systemPrisma = scopedPrisma({ role: 'system' });
+
+// RLS context for an authenticated request user.
+export function contextFor(user) {
+  return {
+    role: user.role.toLowerCase(),
+    userId: user.id,
+    patientId: user.patientProfileId ?? null,
+  };
+}

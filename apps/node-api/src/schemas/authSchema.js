@@ -1,0 +1,43 @@
+import { z } from 'zod';
+import { email, uuid } from './common.js';
+
+const password = z
+  .string({ required_error: 'password is required' })
+  .min(8, 'password must be at least 8 characters')
+  .regex(/[A-Z]/, 'password must contain at least one uppercase letter')
+  .regex(/[0-9]/, 'password must contain at least one number');
+
+const otpCode = z
+  .string({ required_error: 'otpCode is required' })
+  .regex(/^\d{6}$/, 'OTP must be 6 digits');
+
+const name = z.string({ required_error: 'fullName is required' }).trim().min(1).max(120);
+
+export const emailBody = z.object({ email });
+
+export const doctorRegisterBody = z.object({
+  email,
+  otpCode,
+  fullName: name,
+  password,
+  specialization: z.string({ required_error: 'specialization is required' }).trim().min(1).max(120),
+  departmentIds: z.array(uuid('department ID')).max(20).default([]),
+  hospitalIds: z.array(uuid('hospital ID')).max(20).default([]),
+});
+
+export const patientVerifyBody = z.object({ email, otpCode });
+
+export const patientRegisterBody = z.object({
+  registrationToken: z.string().min(32).max(128),
+  fullName: name,
+  dateOfBirth: z
+    .string({ required_error: 'dateOfBirth is required' })
+    .date('dateOfBirth must be a valid date (YYYY-MM-DD)')
+    .refine((d) => new Date(d) <= new Date(), 'dateOfBirth cannot be in the future'),
+  bloodType: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).optional(),
+});
+
+export const resendBody = z.object({
+  email,
+  purpose: z.enum(['REGISTER_DOCTOR', 'PATIENT_AUTH']),
+});

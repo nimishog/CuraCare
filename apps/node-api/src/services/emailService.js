@@ -1,0 +1,91 @@
+import nodemailer from 'nodemailer';
+import env from '../config/env.js';
+
+const { smtp, emailjs } = env.email;
+
+// Gmail: SMTP_HOST=smtp.gmail.com, SMTP_PORT=465, SMTP_SECURE=true,
+// SMTP_USER=<your gmail>, SMTP_PASS=<16-character App Password>.
+// Needs host + credentials; a half-filled config falls back to the dev console.
+const transporter = smtp.host && smtp.user && smtp.pass
+  ? nodemailer.createTransport({
+      host: smtp.host,
+      port: smtp.port,
+      secure: smtp.secure,
+      auth: smtp.user ? { user: smtp.user, pass: smtp.pass } : undefined,
+      // Fail fast instead of hanging a Lambda invocation
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
+    })
+  : null;
+
+const emailjsConfigured = Boolean(emailjs.serviceId && emailjs.templateId && emailjs.publicKey);
+
+const PURPOSE_TEXT = {
+  REGISTER_DOCTOR: 'complete your CuraCare provider registration',
+  PATIENT_AUTH: 'sign in to CuraCare',
+};
+
+export function emailTransportName() {
+  if (transporter) return `smtp (${smtp.host})`;
+  if (emailjsConfigured) return 'emailjs';
+  return env.isProduction ? 'none' : 'console (dev)';
+}
+
+function otpHtml(code, action) {
+  return `<!doctype html><html><body style="margin:0;background:#0b1120;font-family:Segoe UI,Arial,sans-serif">
+  <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
+  <table width="440" cellpadding="0" cellspacing="0" style="background:#111827;border-radius:16px;padding:32px;color:#e5e7eb">
+    <tr><td style="font-size:20px;font-weight:700;color:#5eead4">CuraCare</td></tr>
+    <tr><td style="padding-top:16px;font-size:15px;line-height:1.6">Use this code to ${action}:</td></tr>
+    <tr><td style="padding:20px 0;font-size:36px;letter-spacing:10px;font-weight:700;color:#fff">${code}</td></tr>
+    <tr><td style="font-size:13px;color:#9ca3af;line-height:1.6">The code expires in ${env.otp.expiresInMinutes} minutes.
+      If you didn't request it, you can ignore this email. CuraCare staff will never ask you for this code.</td></tr>
+  </table></td></tr></table></body></html>`;
+}
+
+async function sendViaEmailJS(to, code) {
+  const response = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      service_id: emailjs.serviceId,
+      template_id: emailjs.templateId,
+      user_id: emailjs.publicKey,
+      accessToken: emailjs.privateKey || undefined,
+      template_params: { email: to, passcode: code },
+    }),
+  });
+  if (!response.ok) throw new Error(`EmailJS responded ${response.status}: ${await response.text()}`);
+}
+
+export async function sendOtpEmail(to, code, purpose) {
+  const action = PURPOSE_TEXT[purpose] || 'continue';
+
+  if (transporter) {
+    await transporter.sendMail({
+      from: env.email.from,
+      to,
+      subject: `${code} is your CuraCare verification code`,
+      text: `Use ${code} to ${action}. The code expires in ${env.otp.expiresInMinutes} minutes.\n\nIf you didn't request this, ignore this email.`,
+      html: otpHtml(code, action),
+    });
+    return;
+  }
+
+  if (emailjsConfigured) {
+    await sendViaEmailJS(to, code);
+    return;
+  }
+
+  if (env.isProduction) {
+    throw new Error('No email transport configured (set SMTP_* variables)');
+  }
+  console.log(`[OTP][dev] ${purpose} code for ${to}: ${code}  (configure SMTP_* in .env to send real emails)`);
+}
+
+export async function verifyEmailTransport() {
+  if (!transporter) return false;
+  await transporter.verify();
+  return true;
+}

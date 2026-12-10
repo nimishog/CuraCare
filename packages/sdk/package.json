@@ -1,0 +1,14 @@
+{
+  "name": "@curacare/sdk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "API, auth and realtime client shared by the web portals (and a future React Native app)",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "peerDependencies": {
+    "firebase": "^12",
+    "react": "^18 || ^19"
+  }
+}

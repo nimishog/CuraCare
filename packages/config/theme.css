@@ -1,0 +1,140 @@
+/* CuraCare design tokens (Tailwind CSS v4). Import after "tailwindcss".
+   Dark is the default theme; light is opt-in via the toggle. */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-bg: var(--cc-bg);
+  --color-surface: var(--cc-surface);
+  --color-surface-2: var(--cc-surface-2);
+  --color-line: var(--cc-line);
+  --color-fg: var(--cc-fg);
+  --color-muted: var(--cc-muted);
+  --color-brand: var(--cc-brand);
+  --color-brand-strong: var(--cc-brand-strong);
+  --color-brand-soft: var(--cc-brand-soft);
+  --color-on-brand: var(--cc-on-brand);
+  --color-accent: var(--cc-accent);
+  --color-chart: var(--cc-chart);
+  --color-danger: var(--cc-danger);
+  --color-danger-soft: var(--cc-danger-soft);
+  --color-warn: var(--cc-warn);
+  --color-warn-soft: var(--cc-warn-soft);
+  --color-ok: var(--cc-ok);
+  --color-ok-soft: var(--cc-ok-soft);
+
+  /* Noto fallbacks render Hindi, Bengali, Malayalam and Tamil even on devices
+     (e.g. hospital kiosks) without those system fonts. */
+  --font-sans: "Inter", "Noto Sans Devanagari", "Noto Sans Bengali", "Noto Sans Malayalam", "Noto Sans Tamil",
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", "Noto Sans Devanagari", "Noto Sans Bengali", "Noto Sans Malayalam",
+    "Noto Sans Tamil", ui-sans-serif, system-ui, sans-serif;
+
+  --animate-float: float 8s ease-in-out infinite;
+  --animate-pulse-ring: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-gradient: gradient-pan 12s ease infinite;
+
+  @keyframes float {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(0, -24px, 0) scale(1.05); }
+  }
+  @keyframes pulse-ring {
+    0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--cc-danger) 60%, transparent); }
+    100% { box-shadow: 0 0 0 14px transparent; }
+  }
+  @keyframes gradient-pan {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+}
+
+:root {
+  color-scheme: light;
+  --cc-bg: #f6f8fb;
+  --cc-surface: #ffffff;
+  --cc-surface-2: #eef2f7;
+  --cc-line: #dbe2ea;
+  --cc-fg: #0f172a;
+  --cc-muted: #5b6b80;
+  --cc-brand: #0d9488;
+  --cc-brand-strong: #0f766e;
+  --cc-brand-soft: #ccfbf1;
+  --cc-on-brand: #ffffff;
+  --cc-accent: #6366f1;
+  /* data marks: validated (dataviz validator) against the chart surface per mode */
+  --cc-chart: #0d9488;
+  --cc-danger: #dc2626;
+  --cc-danger-soft: #fee2e2;
+  --cc-warn: #b45309;
+  --cc-warn-soft: #fef3c7;
+  --cc-ok: #15803d;
+  --cc-ok-soft: #dcfce7;
+}
+
+.dark {
+  color-scheme: dark;
+  --cc-bg: #070b14;
+  --cc-surface: #0e1524;
+  --cc-surface-2: #151e31;
+  --cc-line: #1f2a40;
+  --cc-fg: #e6ebf3;
+  --cc-muted: #8b98ad;
+  --cc-brand: #2dd4bf;
+  --cc-brand-strong: #5eead4;
+  --cc-brand-soft: #0f2e2d;
+  --cc-on-brand: #04201d;
+  --cc-accent: #818cf8;
+  --cc-chart: #11a898;
+  --cc-danger: #f87171;
+  --cc-danger-soft: #3a1416;
+  --cc-warn: #fbbf24;
+  --cc-warn-soft: #3a2a0a;
+  --cc-ok: #4ade80;
+  --cc-ok-soft: #0f2e1a;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+  body {
+    background: var(--cc-bg);
+    color: var(--cc-fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--cc-brand) 35%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--cc-brand);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility glass {
+  background: color-mix(in oklab, var(--cc-surface) 72%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+@utility text-gradient {
+  background-image: linear-gradient(100deg, var(--cc-brand) 0%, var(--cc-accent) 50%, var(--cc-brand-strong) 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}

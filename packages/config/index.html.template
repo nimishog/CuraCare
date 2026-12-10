@@ -1,0 +1,6 @@
+<!-- Reference only: each app's index.html applies the saved theme before paint (dark by default). -->
+<script>
+  try {
+    if (localStorage.getItem('cc-theme') !== 'light') document.documentElement.classList.add('dark');
+  } catch (e) { document.documentElement.classList.add('dark'); }
+</script>

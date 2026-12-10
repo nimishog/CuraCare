@@ -1,0 +1,42 @@
+import { auth } from './firebase.js';
+
+export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+
+export class ApiError extends Error {
+  constructor(message, status, body) {
+    super(message);
+    this.status = status;
+    this.body = body;
+  }
+}
+
+/**
+ * Calls the CuraCare API. Attaches the signed-in user's Firebase ID token
+ * (refreshed automatically by the SDK) and unwraps { success, data, message }.
+ */
+export async function api(path, { method = 'GET', body, auth: withAuth = true, signal } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (withAuth && auth.currentUser) {
+    headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;
+  }
+
+  let response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method,
+      headers,
+      signal,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    throw new ApiError('Cannot reach the server. Please check your connection.', 0);
+  }
+
+  const json = await response.json().catch(() => ({}));
+  if (!response.ok || json.success === false) {
+    const fieldErrors = json.errors ? Object.values(json.errors).flat().join(', ') : '';
+    throw new ApiError(fieldErrors || json.message || `Request failed (${response.status})`, response.status, json);
+  }
+  return json.data ?? json;
+}

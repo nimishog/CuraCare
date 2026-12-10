@@ -1,0 +1,63 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '@curacare/sdk';
+import { Alert, Badge, Button, DataTable, PageHeader, cn, formatDate } from '@curacare/ui';
+
+const FILTERS = ['pending', 'active', 'all'];
+
+export default function Doctors() {
+  const [filter, setFilter] = useState('pending');
+  const [doctors, setDoctors] = useState(null);
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState(null);
+
+  const load = useCallback(() => {
+    api(`/api/admin/doctors?status=${filter}&limit=100`).then((d) => setDoctors(d.doctors)).catch((e) => setError(e.message));
+  }, [filter]);
+  useEffect(load, [load]);
+
+  const setActive = async (d, isActive) => {
+    setBusyId(d.id);
+    try {
+      await api(`/api/admin/doctors/${d.id}/status`, { method: 'PATCH', body: { isActive } });
+      load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Doctors"
+        subtitle="New provider accounts stay inactive until approved here."
+        actions={
+          <div className="flex rounded-xl border border-line bg-surface p-1">
+            {FILTERS.map((f) => (
+              <button key={f} onClick={() => setFilter(f)} className={cn('cursor-pointer rounded-lg px-3 py-1.5 text-sm capitalize', filter === f ? 'bg-surface-2 text-fg' : 'text-muted')}>{f}</button>
+            ))}
+          </div>
+        }
+      />
+      {error && <Alert tone="danger" className="mb-4">{error}</Alert>}
+      <DataTable
+        rows={doctors ?? []}
+        empty={doctors ? 'No doctors in this list' : 'Loading…'}
+        columns={[
+          { key: 'fullName', header: 'Doctor', render: (d) => <div><p className="font-medium">{d.fullName}</p><p className="text-xs text-muted">{d.email}</p></div> },
+          { key: 'doctorId', header: 'ID', render: (d) => <Badge>{d.doctorId}</Badge> },
+          { key: 'specialization', header: 'Specialization' },
+          { key: 'hospitals', header: 'Hospitals', render: (d) => d.hospitals.map((h) => h.hospital.name).join(', ') || '—' },
+          { key: 'createdAt', header: 'Registered', render: (d) => formatDate(d.createdAt) },
+          {
+            key: 'actions', header: '', className: 'text-right',
+            render: (d) => d.isActive
+              ? <Button size="sm" variant="secondary" loading={busyId === d.id} onClick={() => setActive(d, false)}>Deactivate</Button>
+              : <Button size="sm" loading={busyId === d.id} onClick={() => setActive(d, true)}>Approve</Button>,
+          },
+        ]}
+      />
+    </>
+  );
+}
