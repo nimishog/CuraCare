@@ -37,7 +37,7 @@ ENV VITE_API_URL=${VITE_API_URL} VITE_WS_URL=${VITE_WS_URL} \
     VITE_HOSPITAL_URL=${VITE_HOSPITAL_URL}
 RUN cd apps/${APP} && npx vite build
 
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:1.29-alpine AS runtime
 ARG APP=citizen-web
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/${APP}/dist /usr/share/nginx/html
