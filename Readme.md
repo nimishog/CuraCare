@@ -5,21 +5,78 @@ Patients check in from their phone in their own language. Doctors get an
 AI-prepared clinical summary and live emergency alerts. Citizens can ask
 questions about their own records with a RAG assistant.
 
+## Screenshots
+
+<p align="center"><img src="docs/screenshots/landing.png" alt="Landing page (dark theme) with the animated check-in preview" width="900"></p>
+
+| Patient: medical history | Patient: records assistant (RAG) |
+|---|---|
+| <img src="docs/screenshots/citizen-history.png" alt="Medical history timeline" width="440"> | <img src="docs/screenshots/citizen-assistant.png" alt="Assistant answering from the patient's own records, with cited visits" width="440"> |
+| **Doctor: review queue with a live emergency** | **Doctor: patient record and AI Q&A** |
+| <img src="docs/screenshots/provider-queue.png" alt="Provider review queue showing an emergency alert and AI intake summary" width="440"> | <img src="docs/screenshots/provider-patient.png" alt="Patient record with visit logging and AI questions about the patient" width="440"> |
+| **Admin: regional analytics (aggregates only)** | **Patient: check-in in five languages** |
+| <img src="docs/screenshots/admin-analytics.png" alt="Admin analytics with check-ins and emergencies per day" width="440"> | <img src="docs/screenshots/citizen-checkin.png" alt="Check-in form with hospital and language selection" width="440"> |
+| **Patient: overview** | **Light theme and mobile** |
+| <img src="docs/screenshots/citizen-overview.png" alt="Patient overview with stats and recent visits" width="440"> | <img src="docs/screenshots/landing-light.png" alt="Landing page in light theme" width="300"> <img src="docs/screenshots/landing-mobile.png" alt="Landing page on a phone" width="110"> |
+
+<sub>Screenshots use the demo data from `npm run seed:demo`. Regenerate them with `npm run screenshots` (stack running).</sub>
+
 ## Architecture
 
+```mermaid
+flowchart LR
+    subgraph users["Users"]
+        patient(["Patient"])
+        doctor(["Doctor"])
+        admin(["Administrator"])
+    end
+
+    subgraph vercel["Vercel (static, CDN)"]
+        citizen["citizen-web<br/>check-in · history · assistant"]
+        provider["provider-web<br/>review queue · patients"]
+        adminweb["admin-web<br/>analytics · facilities"]
+    end
+
+    firebase["Firebase Auth<br/>ID tokens (JWT)"]
+
+    subgraph aws["AWS (scales to zero)"]
+        api["API Lambda<br/>Express · Function URL"]
+        wsapi["API Gateway<br/>WebSocket API"]
+        wsfn["WebSocket Lambda"]
+        sched["EventBridge Scheduler<br/>one-off per emergency"]
+        jobs["Jobs Lambda<br/>escalation"]
+        ai["AI Lambda<br/>FastAPI · Mangum"]
+    end
+
+    subgraph data["Neon (serverless Postgres)"]
+        pg[("PostgreSQL<br/>row-level security<br/>pgvector · HNSW")]
+    end
+
+    gemini["Gemini<br/>structuring · triage · embeddings · RAG"]
+    groq["Groq Whisper<br/>speech to text"]
+    gmail["Gmail SMTP<br/>sign-in codes"]
+
+    patient --> citizen
+    doctor --> provider
+    admin --> adminweb
+
+    vercel -- "sign in" --> firebase
+    vercel -- "HTTPS + ID token" --> api
+    vercel -. "live alerts (WebSocket)" .- wsapi
+    wsapi --> wsfn
+
+    api -- "per-request RLS context" --> pg
+    wsfn --> pg
+    jobs --> pg
+    api -- "internal API key" --> ai
+    ai --> gemini & groq
+    api --> gmail
+    api -- "schedule escalation" --> sched --> jobs
+    api & jobs -- "push events" --> wsapi
 ```
-apps/
-  citizen-web/    React + Vite + Tailwind v4: landing page, check-in, medical history timeline, RAG assistant
-  provider-web/   Doctor portal: live review queue, emergency alerts, patient search, visit logging, RAG on a patient
-  admin-web/      Aggregated regional analytics, facility metrics, doctor approvals, system monitoring
-  node-api/       Express + Prisma API (auth / citizen / provider / admin), Lambda handlers
-  ai-service/     FastAPI + Gemini: intake structuring, triage, embeddings, grounded answers (Mangum on Lambda)
-packages/
-  ui/             Shared components (AppShell, PatientCard, DataTable, ChatPanel, RecordTimeline…)
-  config/         Tailwind v4 theme tokens (dark default) and the shared Vite config
-  sdk/            API client, Firebase auth hooks, realtime (WebSocket) client, reusable by a future React Native app
-infra/template.yaml   AWS SAM: Lambda functions, WebSocket API, EventBridge Scheduler
-```
+
+More diagrams (a RAG query under row-level security, the emergency escalation
+flow) and the monorepo layout are in [docs/architecture.md](docs/architecture.md).
 
 | Layer | Implementation |
 |---|---|
@@ -139,6 +196,10 @@ Vercel URLs in the SAM `FrontendUrls` parameter (CORS) and redeploy.
 | AI service (31 tests) | Schemas, emergency keywords, question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
 | Browser (15 tests) | Landing page (desktop and mobile), passwordless sign-in, provider queue and patient search, admin charts and health | `npm run test:e2e` (needs the stack running and `seed:demo`) |
 | Live AI (16 tests) | The real Gemini/Groq APIs (costs tokens) | `cd apps/ai-service && .venv/bin/python -m pytest -m live` |
+
+The browser tests and `npm run screenshots` sign in with the demo password `Demo@1234`. If you
+changed it locally, set `E2E_DEMO_PASSWORD` (or `E2E_DOCTOR_PASSWORD` / `E2E_ADMIN_PASSWORD`), e.g.
+`E2E_DEMO_PASSWORD='…' npm run test:e2e`.
 
 `npm test` at the root runs the API and AI suites. The API tests use their own
 `curacare_test` database, the Firebase emulator, and a deterministic stub AI

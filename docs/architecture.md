@@ -1,0 +1,134 @@
+# CuraCare architecture
+
+## System overview
+
+```mermaid
+flowchart LR
+    subgraph users["Users"]
+        patient(["Patient"])
+        doctor(["Doctor"])
+        admin(["Administrator"])
+    end
+
+    subgraph vercel["Vercel (static, CDN)"]
+        citizen["citizen-web<br/>check-in · history · assistant"]
+        provider["provider-web<br/>review queue · patients"]
+        adminweb["admin-web<br/>analytics · facilities"]
+    end
+
+    firebase["Firebase Auth<br/>ID tokens (JWT)"]
+
+    subgraph aws["AWS (scales to zero)"]
+        api["API Lambda<br/>Express · Function URL"]
+        wsapi["API Gateway<br/>WebSocket API"]
+        wsfn["WebSocket Lambda"]
+        sched["EventBridge Scheduler<br/>one-off per emergency"]
+        jobs["Jobs Lambda<br/>escalation"]
+        ai["AI Lambda<br/>FastAPI · Mangum"]
+    end
+
+    subgraph data["Neon (serverless Postgres)"]
+        pg[("PostgreSQL<br/>row-level security<br/>pgvector · HNSW")]
+    end
+
+    gemini["Gemini<br/>structuring · triage · embeddings · RAG"]
+    groq["Groq Whisper<br/>speech to text"]
+    gmail["Gmail SMTP<br/>sign-in codes"]
+
+    patient --> citizen
+    doctor --> provider
+    admin --> adminweb
+
+    vercel -- "sign in" --> firebase
+    vercel -- "HTTPS + ID token" --> api
+    vercel -. "live alerts (WebSocket)" .- wsapi
+    wsapi --> wsfn
+
+    api -- "per-request RLS context" --> pg
+    wsfn --> pg
+    jobs --> pg
+    api -- "internal API key" --> ai
+    ai --> gemini & groq
+    api --> gmail
+    api -- "schedule escalation" --> sched --> jobs
+    api & jobs -- "push events" --> wsapi
+```
+
+## A patient asks the assistant about their records
+
+Retrieval runs **through the patient's row-level-security context**, so the
+vector search can only ever return that patient's own records, even if the
+API code had a bug.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor P as Patient
+    participant W as citizen-web
+    participant A as API Lambda
+    participant DB as Postgres (RLS + pgvector)
+    participant AI as AI service
+    participant G as Gemini
+
+    P->>W: "What did I get for my stomach?"
+    W->>A: POST /api/citizen/chat (Firebase ID token)
+    A->>A: verify token, load role from DB
+    A->>AI: embed question
+    AI->>G: embedding (768-d)
+    G-->>AI: vector
+    AI-->>A: vector
+    A->>DB: SET app.role='patient', app.patient_id=…<br/>nearest records by cosine distance
+    Note over DB: RLS policy filters rows to<br/>this patient before ranking
+    DB-->>A: top records (own only)
+    A->>AI: answer from these records only
+    AI->>G: grounded prompt
+    G-->>AI: answer + cited record IDs
+    AI-->>A: answer, citations
+    A-->>W: answer + source visits
+    W-->>P: answer with "Visit · date" chips
+```
+
+## An emergency during check-in
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor P as Patient
+    participant A as API Lambda
+    participant AI as AI service
+    participant DB as Postgres
+    participant WS as WebSocket API
+    actor D as Doctors at the hospital
+    participant S as EventBridge Scheduler
+    participant J as Jobs Lambda
+
+    P->>A: answer "severe chest pain since an hour"
+    A->>AI: process intake
+    AI-->>A: emergency (keyword or AI triage)
+    A->>DB: session ESCALATED, create alert
+    A->>WS: push emergency_alert
+    WS-->>D: alert on the review queue
+    A->>S: schedule check in 10 min (one-off)
+    alt a doctor acknowledges in time
+        D->>WS: ack_emergency
+        WS->>DB: alert resolved
+    else nobody responds
+        S->>J: escalate(alertId)
+        J->>DB: reassign to least-busy other doctor
+        J->>WS: push emergency_escalated
+        WS-->>D: escalated alert
+    end
+```
+
+## Monorepo layout
+
+| Path | What |
+|---|---|
+| `apps/citizen-web`, `apps/provider-web`, `apps/admin-web` | React + Vite + Tailwind v4 portals |
+| `apps/node-api` | Express + Prisma API, Lambda handlers, tests |
+| `apps/ai-service` | FastAPI: intake structuring, triage, embeddings, RAG |
+| `packages/ui` | Shared components (AppShell, PatientCard, ChatPanel, …) |
+| `packages/config` | Theme tokens (dark default) and shared Vite config |
+| `packages/sdk` | API, auth and realtime client |
+| `infra/` | AWS SAM template and GitHub OIDC deploy role |
+| `e2e/` | Playwright browser tests |

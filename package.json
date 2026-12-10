@@ -18,7 +18,8 @@
     "stack:status": "bash scripts/stack.sh status",
     "stack:logs": "bash scripts/stack.sh logs",
     "test": "turbo run test",
-    "test:e2e": "playwright test -c e2e/playwright.config.js"
+    "test:e2e": "playwright test -c e2e/playwright.config.js",
+    "screenshots": "npm run seed:demo --workspace @curacare/node-api && node e2e/screenshots.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

@@ -7,10 +7,20 @@ export const URLS = {
   admin: process.env.ADMIN_URL ?? 'http://localhost:5182',
 };
 
+// Demo accounts from `npm run seed:demo` (password Demo@1234). If you changed the
+// demo passwords locally, set E2E_DEMO_PASSWORD (and optionally the per-role ones).
+const DEMO_PASSWORD = process.env.E2E_DEMO_PASSWORD || 'Demo@1234';
+
 export const DEMO = {
-  patient: 'demo.patient@example.com',
-  doctor: { email: 'demo.doctor@example.com', password: 'Demo@1234' },
-  admin: { email: 'demo.admin@example.com', password: 'Demo@1234' },
+  patient: process.env.E2E_PATIENT_EMAIL || 'demo.patient@example.com',
+  doctor: {
+    email: process.env.E2E_DOCTOR_EMAIL || 'demo.doctor@example.com',
+    password: process.env.E2E_DOCTOR_PASSWORD || DEMO_PASSWORD,
+  },
+  admin: {
+    email: process.env.E2E_ADMIN_EMAIL || 'demo.admin@example.com',
+    password: process.env.E2E_ADMIN_PASSWORD || DEMO_PASSWORD,
+  },
 };
 
 // Where the API records OTP codes outside production:

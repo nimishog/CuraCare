@@ -28,6 +28,9 @@ const transporter = smtp.host && smtp.user && smtp.pass
 
 const emailjsConfigured = Boolean(emailjs.serviceId && emailjs.templateId && emailjs.publicKey);
 
+const RESERVED_DOMAIN = /@(?:[^@]+\.)?(?:example\.(?:com|net|org)|[^@]+\.(?:test|invalid|localhost|example))$/i;
+const isReservedDomain = (address) => RESERVED_DOMAIN.test(address);
+
 const PURPOSE_TEXT = {
   REGISTER_DOCTOR: 'complete your CuraCare provider registration',
   PATIENT_AUTH: 'sign in to CuraCare',
@@ -74,6 +77,14 @@ export async function sendOtpEmail(to, code, purpose) {
     const message = { to, code, purpose, sentAt: new Date().toISOString() };
     testOutbox.push(message);
     if (outboxFile) appendFileSync(outboxFile, `${JSON.stringify(message)}\n`);
+    return;
+  }
+
+  // Demo/test accounts use reserved domains that can never receive mail
+  // (RFC 2606/6761). Outside production, log their codes instead of sending,
+  // which would only bounce and waste the Gmail quota.
+  if (!env.isProduction && isReservedDomain(to)) {
+    console.log(`[OTP][dev] ${new Date().toISOString()} ${purpose} code for ${to}: ${code}  (reserved test domain, not emailed)`);
     return;
   }
 

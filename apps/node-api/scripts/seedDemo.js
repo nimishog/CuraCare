@@ -61,6 +61,18 @@ const summary = (chief, specialty, summaryText, extra = {}) => ({
   suggested_specialty: specialty,
 });
 
+// The demo emergency escalates 10 minutes after it is raised (by design), so
+// every run puts it back: open, raised just now, with Dr. Rao.
+async function refreshDemoEmergency(patient, doctor) {
+  const session = await prisma.intakeSession.findFirst({ where: { patientId: patient.id, status: { in: ['ESCALATED', 'VERIFIED'] }, alerts: { some: {} } } });
+  if (!session) return;
+  await prisma.intakeSession.update({ where: { id: session.id }, data: { doctorId: doctor.id, status: 'ESCALATED', updatedAt: new Date() } });
+  await prisma.emergencyAlert.updateMany({
+    where: { sessionId: session.id },
+    data: { doctorId: doctor.id, resolved: false, resolvedAt: null, resolvedBy: null, actionTaken: null, acknowledgedAt: null, escalatedAt: null, createdAt: new Date() },
+  });
+}
+
 async function main() {
   const hospital = await prisma.hospital.findFirst({ where: { name: 'CuraCare City Hospital', deletedAt: null } });
   if (!hospital) throw new Error('Run `npm run seed` first.');
@@ -108,7 +120,8 @@ async function main() {
   }
 
   if (await prisma.medicalRecord.count({ where: { patientId: patients.priya.id } })) {
-    console.log('Demo clinical data already present; accounts refreshed.');
+    await refreshDemoEmergency(patients.lakshmi, doctors.gm);
+    console.log('Demo clinical data already present; accounts and demo emergency refreshed.');
     return;
   }
 
