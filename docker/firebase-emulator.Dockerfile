@@ -1,5 +1,5 @@
 # Firebase Auth emulator for local/docker development (no Java needed for auth).
-FROM node:22-bookworm-slim
+FROM node:25-bookworm-slim
 RUN npm install -g firebase-tools@15 --no-audit --no-fund && useradd --create-home emulator
 WORKDIR /home/emulator
 COPY firebase.json .firebaserc ./
