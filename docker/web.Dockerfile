@@ -1,7 +1,7 @@
 # Static build of one portal served by nginx.
 # Build from the repo root, e.g.:
 #   docker build -f docker/web.Dockerfile --build-arg APP=citizen-web -t curacare-citizen .
-FROM node:22-bookworm-slim AS build
+FROM node:25-bookworm-slim AS build
 ARG APP=citizen-web
 ARG VITE_API_URL=http://localhost:5000
 ARG VITE_WS_URL=ws://localhost:5000/ws
