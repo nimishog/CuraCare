@@ -115,6 +115,8 @@ sequenceDiagram
     alt a doctor acknowledges in time
         D->>WS: ack_emergency
         WS->>DB: alert resolved
+    else the hospital admin steps in
+        Note over D: hospital panel: assign a doctor<br/>(stops auto-escalation) or close it
     else nobody responds
         S->>J: escalate(alertId)
         J->>DB: reassign to least-busy other doctor
@@ -142,6 +144,6 @@ sequenceDiagram
 |---|---|---|
 | `patient` | Own rows (`app.patient_id`) | Read/write own profile, sessions, records |
 | `doctor` | Clinical work | Read/write (finer rules in the API) |
-| `hospital_admin` | One hospital (`app.hospital_id`) | **Read-only** sessions, alerts and visits of that hospital; no patient profiles |
+| `hospital_admin` | One hospital (`app.hospital_id`) | **Read-only** sessions, alerts and visits of that hospital; no patient profiles. Assigning/closing emergencies goes through API actions that verify ownership via this view, then write in the `system` context |
 | `admin` | Platform | Read-only, aggregates only in the UI |
 | `system` | Internal jobs (auth, assignment, escalation, OTP) | Full |

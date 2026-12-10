@@ -3,6 +3,7 @@
 // their own hospital and never patient identities.
 import { badRequest, notFound } from '../utils/httpError.js';
 import { ACTIVE_STATUSES } from '../services/assignmentService.js';
+import { assignEmergencyDoctor, closeEmergency } from '../services/emergencyService.js';
 
 const handle = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
 const num = (v) => Number(v ?? 0);
@@ -73,8 +74,8 @@ export const emergencies = handle(async (req, res) => {
     take: 100,
     select: {
       id: true, flaggedReason: true, resolved: true, createdAt: true, acknowledgedAt: true, escalatedAt: true, actionTaken: true,
-      doctor: { select: { doctorId: true, fullName: true } },
-      session: { select: { status: true, department: { select: { name: true } } } },
+      doctor: { select: { id: true, doctorId: true, fullName: true } },
+      session: { select: { status: true, department: { select: { name: true } }, doctor: { select: { id: true, fullName: true } } } },
     },
   });
   return res.status(200).json({ success: true, data: { alerts } });
@@ -168,4 +169,25 @@ export const removeDepartment = handle(async (req, res) => {
   const { count } = await req.db.hospitalDepartment.deleteMany({ where: { hospitalId: req.user.hospitalId, departmentId } });
   if (!count) throw notFound('Department is not offered at this hospital');
   return res.status(200).json({ success: true, message: 'Department removed' });
+});
+
+// The alert must be visible through the hospital admin's own RLS view first.
+async function ensureVisible(req) {
+  const visible = await req.db.emergencyAlert.findFirst({
+    where: { id: req.params.alertId, session: { hospitalId: req.user.hospitalId } },
+    select: { id: true },
+  });
+  if (!visible) throw notFound('Emergency not found at this hospital');
+}
+
+export const assignEmergency = handle(async (req, res) => {
+  await ensureVisible(req);
+  const { doctor } = await assignEmergencyDoctor({ alertId: req.params.alertId, hospitalId: req.user.hospitalId, doctorProfileId: req.body.doctorId });
+  return res.status(200).json({ success: true, message: `Assigned to Dr. ${doctor.fullName}. They have been alerted.` });
+});
+
+export const resolveEmergency = handle(async (req, res) => {
+  await ensureVisible(req);
+  const alert = await closeEmergency({ alertId: req.params.alertId, hospitalId: req.user.hospitalId, actionTaken: req.body.actionTaken, actorUserId: req.user.id });
+  return res.status(200).json({ success: true, message: 'Emergency closed', data: { alert } });
 });

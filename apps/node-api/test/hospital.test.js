@@ -136,3 +136,56 @@ describe('scoped to their own hospital', () => {
     sock.close();
   });
 });
+
+describe('emergency authority', () => {
+  let homeAlert;
+  let otherAlertId;
+
+  before(async () => {
+    const open = (await t.api('/api/hospital/emergencies', { token: hospAdmin.token })).data.alerts.filter((a) => !a.resolved);
+    homeAlert = open[0];
+    const otherAlert = await t.prisma.systemPrisma.emergencyAlert.findFirst({ where: { session: { hospitalId: other.hospital.id }, resolved: false } });
+    otherAlertId = otherAlert.id;
+  });
+
+  test('assigns an open emergency to one of its doctors, who is alerted live', async () => {
+    const second = await t.registerDoctor({ hospitalId: home.hospital.id, name: 'Second Doc' });
+    const sock = t.socket(second.token);
+    await sock.ready;
+    const r = await t.api(`/api/hospital/emergencies/${homeAlert.id}/assign`, { method: 'POST', token: hospAdmin.token, body: { doctorId: second.profile.id } });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.ok(await eventually(() => sock.events.find((e) => e.event === 'emergency_alert' && e.data.alertId === homeAlert.id)));
+    sock.close();
+    const alert = await t.prisma.systemPrisma.emergencyAlert.findUnique({ where: { id: homeAlert.id }, include: { session: true } });
+    assert.equal(alert.doctorId, second.profile.id);
+    assert.equal(alert.session.doctorId, second.profile.id);
+    // the hospital took control: automatic escalation no longer overrides it
+    const { escalateAlert } = await import('../src/services/escalationService.js');
+    assert.equal(await escalateAlert(homeAlert.id), false);
+  });
+
+  test('cannot assign doctors from another hospital', async () => {
+    const r = await t.api(`/api/hospital/emergencies/${homeAlert.id}/assign`, { method: 'POST', token: hospAdmin.token, body: { doctorId: otherDoctor.profile.id } });
+    assert.equal(r.status, 400);
+  });
+
+  test("cannot touch another hospital's emergency", async () => {
+    assert.equal((await t.api(`/api/hospital/emergencies/${otherAlertId}/assign`, { method: 'POST', token: hospAdmin.token, body: { doctorId: doctor.profile.id } })).status, 404);
+    assert.equal((await t.api(`/api/hospital/emergencies/${otherAlertId}/resolve`, { method: 'POST', token: hospAdmin.token, body: { actionTaken: 'x' } })).status, 404);
+  });
+
+  test('closes an emergency with the action taken; it cannot be closed twice', async () => {
+    assert.equal((await t.api(`/api/hospital/emergencies/${homeAlert.id}/resolve`, { method: 'POST', token: hospAdmin.token, body: { actionTaken: '' } })).status, 400);
+    const r = await t.api(`/api/hospital/emergencies/${homeAlert.id}/resolve`, { method: 'POST', token: hospAdmin.token, body: { actionTaken: 'Moved to ER' } });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.alert.resolved, true);
+    assert.equal(r.data.alert.actionTaken, 'Moved to ER');
+    assert.equal((await t.api(`/api/hospital/emergencies/${homeAlert.id}/resolve`, { method: 'POST', token: hospAdmin.token, body: { actionTaken: 'again' } })).status, 400);
+    assert.equal((await t.api(`/api/hospital/emergencies/${homeAlert.id}/assign`, { method: 'POST', token: hospAdmin.token, body: { doctorId: doctor.profile.id } })).status, 400);
+  });
+
+  test('doctors and admins cannot use these actions', async () => {
+    assert.equal((await t.api(`/api/hospital/emergencies/${otherAlertId}/resolve`, { method: 'POST', token: doctor.token, body: { actionTaken: 'x' } })).status, 403);
+    assert.equal((await t.api(`/api/hospital/emergencies/${otherAlertId}/resolve`, { method: 'POST', token: admin.token, body: { actionTaken: 'x' } })).status, 403);
+  });
+});

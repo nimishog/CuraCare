@@ -67,6 +67,34 @@ const summary = (chief, specialty, summaryText, extra = {}) => ({
   suggested_specialty: specialty,
 });
 
+// Dr. Rao's demo review queue: two patients awaiting review and one emergency.
+async function seedDemoQueue({ patients, doctors, hospital, dept, only }) {
+  const queue = [
+    { p: 'arjun', status: 'COMPLETED', d: 0, h: 1, dep: 'General Medicine', data: summary('Fever and body ache for 2 days', 'General Medicine', 'Two days of fever up to 101°F with myalgia and mild sore throat. No breathlessness. Likely viral illness.', { symptoms: [{ name: 'Fever', duration: '2 days', severity: 'moderate' }, { name: 'Body ache', duration: '2 days', severity: 'mild' }], pmh: ['Type 2 diabetes (5 years)'], meds: ['Metformin 500mg twice daily'] }) },
+    { p: 'lakshmi', status: 'ESCALATED', d: 0, h: 0, dep: 'General Medicine', alert: 'Critical symptoms detected: chest pain, shortness of breath', data: summary('Chest pain with breathlessness since 30 minutes', 'Cardiology', 'Acute central chest pain radiating to left arm with breathlessness and sweating. Emergency keywords detected; requires immediate assessment.', { symptoms: [{ name: 'Chest pain', duration: '30 minutes', severity: 'severe', body_location: 'Central chest' }], pmh: ['Hypertension'], redFlags: ['Chest pain', 'Shortness of breath'] }) },
+    { p: 'rahul', status: 'COMPLETED', d: 0, h: 2, dep: 'General Medicine', data: summary('Itchy rash on forearms for 1 week', 'Dermatology', 'One week of itchy, red rash on both forearms after starting a new detergent. No fever or swelling. Possible contact dermatitis.', { symptoms: [{ name: 'Itchy rash', duration: '1 week', severity: 'mild', body_location: 'Forearms' }], allergies: ['Penicillin'] }) },
+  ];
+  for (const q of queue) {
+    if (only && !only.includes(q.p)) continue;
+    const s = await prisma.intakeSession.create({
+      data: {
+        patientId: patients[q.p].id, doctorId: doctors.gm.id, hospitalId: hospital.id, departmentId: dept[q.dep].id,
+        status: q.status, structuredAiData: q.data, sourceLanguage: 'en',
+        createdAt: daysAgo(q.d, q.h), updatedAt: daysAgo(q.d, q.h),
+        rawTranscript: `Q1: Please describe your main health problem.\nA1: ${q.data.chief_complaint}`,
+        questions: { create: [
+          { questionNumber: 1, question: 'Please describe your main health problem in your own words. When did it start?', answer: q.data.chief_complaint, answeredAt: daysAgo(q.d, q.h) },
+          { questionNumber: 2, question: 'How severe is it right now?', questionType: 'multiple_choice', options: ['Mild', 'Moderate', 'Severe'], answer: q.data.symptoms[0]?.severity ?? 'Mild', answeredAt: daysAgo(q.d, q.h) },
+        ] },
+      },
+    });
+    if (q.alert) {
+      await prisma.emergencyAlert.create({ data: { sessionId: s.id, doctorId: doctors.gm.id, flaggedReason: q.alert, createdAt: daysAgo(q.d, q.h) } });
+    }
+  }
+
+}
+
 // The demo emergency escalates 10 minutes after it is raised (by design), so
 // every run puts it back: open, raised just now, with Dr. Rao.
 async function refreshDemoEmergency(patient, doctor) {
@@ -128,6 +156,13 @@ async function main() {
 
   if (await prisma.medicalRecord.count({ where: { patientId: patients.priya.id } })) {
     await refreshDemoEmergency(patients.lakshmi, doctors.gm);
+    // Reviewing the demo patients empties Dr. Rao's queue; top it up with fresh check-ins
+    // (existing records are left untouched).
+    const waiting = await prisma.intakeSession.count({ where: { doctorId: doctors.gm.id, status: 'COMPLETED', deletedAt: null } });
+    if (!waiting) {
+      const fresh = { arjun: patients.arjun, rahul: patients.rahul };
+      await seedDemoQueue({ patients: fresh, doctors, hospital, dept, only: ['arjun', 'rahul'] });
+    }
     console.log('Demo clinical data already present; accounts and demo emergency refreshed.');
     return;
   }
@@ -149,29 +184,7 @@ async function main() {
     await embedRecord(record.id);
   }
 
-  // ---- Review queue for Dr. Rao (and an emergency) ----
-  const queue = [
-    { p: 'arjun', status: 'COMPLETED', d: 0, h: 1, dep: 'General Medicine', data: summary('Fever and body ache for 2 days', 'General Medicine', 'Two days of fever up to 101°F with myalgia and mild sore throat. No breathlessness. Likely viral illness.', { symptoms: [{ name: 'Fever', duration: '2 days', severity: 'moderate' }, { name: 'Body ache', duration: '2 days', severity: 'mild' }], pmh: ['Type 2 diabetes (5 years)'], meds: ['Metformin 500mg twice daily'] }) },
-    { p: 'lakshmi', status: 'ESCALATED', d: 0, h: 0, dep: 'General Medicine', alert: 'Critical symptoms detected: chest pain, shortness of breath', data: summary('Chest pain with breathlessness since 30 minutes', 'Cardiology', 'Acute central chest pain radiating to left arm with breathlessness and sweating. Emergency keywords detected; requires immediate assessment.', { symptoms: [{ name: 'Chest pain', duration: '30 minutes', severity: 'severe', body_location: 'Central chest' }], pmh: ['Hypertension'], redFlags: ['Chest pain', 'Shortness of breath'] }) },
-    { p: 'rahul', status: 'COMPLETED', d: 0, h: 2, dep: 'General Medicine', data: summary('Itchy rash on forearms for 1 week', 'Dermatology', 'One week of itchy, red rash on both forearms after starting a new detergent. No fever or swelling. Possible contact dermatitis.', { symptoms: [{ name: 'Itchy rash', duration: '1 week', severity: 'mild', body_location: 'Forearms' }], allergies: ['Penicillin'] }) },
-  ];
-  for (const q of queue) {
-    const s = await prisma.intakeSession.create({
-      data: {
-        patientId: patients[q.p].id, doctorId: doctors.gm.id, hospitalId: hospital.id, departmentId: dept[q.dep].id,
-        status: q.status, structuredAiData: q.data, sourceLanguage: 'en',
-        createdAt: daysAgo(q.d, q.h), updatedAt: daysAgo(q.d, q.h),
-        rawTranscript: `Q1: Please describe your main health problem.\nA1: ${q.data.chief_complaint}`,
-        questions: { create: [
-          { questionNumber: 1, question: 'Please describe your main health problem in your own words. When did it start?', answer: q.data.chief_complaint, answeredAt: daysAgo(q.d, q.h) },
-          { questionNumber: 2, question: 'How severe is it right now?', questionType: 'multiple_choice', options: ['Mild', 'Moderate', 'Severe'], answer: q.data.symptoms[0]?.severity ?? 'Mild', answeredAt: daysAgo(q.d, q.h) },
-        ] },
-      },
-    });
-    if (q.alert) {
-      await prisma.emergencyAlert.create({ data: { sessionId: s.id, doctorId: doctors.gm.id, flaggedReason: q.alert, createdAt: daysAgo(q.d, q.h) } });
-    }
-  }
+  await seedDemoQueue({ patients, doctors, hospital, dept });
 
   // ---- History for the analytics charts (last 14 days) ----
   const complaints = [

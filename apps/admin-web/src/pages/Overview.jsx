@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Building2, CheckCircle2, ClipboardList, FileHeart, Hourglass, Stethoscope, Users } from 'lucide-react';
 import { api } from '@curacare/sdk';
 import { Alert, Card, ColumnChart, PageHeader, RankedBars, Spinner, StatCard } from '@curacare/ui';
@@ -7,6 +8,7 @@ import { Alert, Card, ColumnChart, PageHeader, RankedBars, Spinner, StatCard } f
 const dayLabel = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '');
 
 export default function Overview() {
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -23,15 +25,15 @@ export default function Overview() {
       <PageHeader title="Regional health analytics" subtitle="Aggregated across all facilities. No individual patient data is shown." />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={Users} label="Registered patients" value={t.patients} />
-        <StatCard icon={Stethoscope} label="Active doctors" value={t.doctors} hint={t.pendingDoctors ? `${t.pendingDoctors} awaiting approval` : undefined} tone="ok" />
-        <StatCard icon={Building2} label="Facilities" value={t.hospitals} />
+        <StatCard icon={Stethoscope} label="Active doctors" value={t.doctors} hint={t.pendingDoctors ? `${t.pendingDoctors} awaiting approval` : undefined} tone="ok" onClick={() => navigate(t.pendingDoctors ? '/doctors?status=pending' : '/doctors?status=active')} />
+        <StatCard icon={Building2} label="Facilities" value={t.hospitals} onClick={() => navigate('/facilities')} />
         <StatCard icon={FileHeart} label="Medical records" value={t.records} />
       </div>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={Hourglass} label="Check-ins in progress" value={s.PENDING ?? 0} tone="warn" />
-        <StatCard icon={ClipboardList} label="Awaiting review" value={s.COMPLETED ?? 0} />
-        <StatCard icon={AlertTriangle} label="Open emergencies" value={t.openEmergencies} tone="danger" hint={`${t.emergencies} total`} />
+        <StatCard icon={ClipboardList} label="Awaiting review" value={s.COMPLETED ?? 0} hint="Queue per hospital" onClick={() => navigate('/facilities')} />
+        <StatCard icon={AlertTriangle} label="Open emergencies" value={t.openEmergencies} tone="danger" hint={`${t.emergencies} total · by hospital`} onClick={() => navigate('/facilities')} />
         <StatCard icon={CheckCircle2} label="Reviewed" value={s.VERIFIED ?? 0} tone="ok" />
       </div>
 

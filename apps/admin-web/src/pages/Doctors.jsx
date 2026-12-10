@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '@curacare/sdk';
 import { Alert, Badge, Button, DataTable, PageHeader, cn, formatDate } from '@curacare/ui';
 
 const FILTERS = ['pending', 'active', 'all'];
 
 export default function Doctors() {
-  const [filter, setFilter] = useState('pending');
+  const [params, setParams] = useSearchParams();
+  const filter = FILTERS.includes(params.get('status')) ? params.get('status') : 'pending';
+  const setFilter = (f) => setParams({ status: f }, { replace: true });
   const [doctors, setDoctors] = useState(null);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);

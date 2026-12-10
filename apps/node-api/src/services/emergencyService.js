@@ -110,3 +110,67 @@ export async function acknowledgeAlert({ alertId, doctorProfileId, actionTaken }
 
   return prisma.emergencyAlert.findUnique({ where: { id: alertId } });
 }
+
+// ---------------------------------------------------------------------------
+// Hospital panel authority over its own emergencies. The hospital admin's DB
+// role is read-only: the controller first proves ownership through their RLS
+// view, then these system-context functions perform the change.
+// ---------------------------------------------------------------------------
+
+async function hospitalAlert(alertId, hospitalId) {
+  const alert = await prisma.emergencyAlert.findUnique({
+    where: { id: alertId },
+    include: { session: { select: { id: true, doctorId: true, hospitalId: true } } },
+  });
+  if (!alert || alert.deletedAt || alert.session.hospitalId !== hospitalId) throw notFound('Emergency not found at this hospital');
+  if (alert.resolved) throw badRequest('This emergency is already closed');
+  return alert;
+}
+
+/** Assigns (or reassigns) an open emergency to an active doctor of the same hospital. */
+export async function assignEmergencyDoctor({ alertId, hospitalId, doctorProfileId }) {
+  const alert = await hospitalAlert(alertId, hospitalId);
+  const doctor = await prisma.doctorProfile.findFirst({
+    where: { id: doctorProfileId, isActive: true, deletedAt: null, hospitals: { some: { hospitalId } } },
+    select: { id: true, doctorId: true, fullName: true },
+  });
+  if (!doctor) throw badRequest('Choose an active doctor who works at this hospital');
+  if (alert.session.doctorId === doctor.id && alert.doctorId === doctor.id) throw badRequest(`Already assigned to Dr. ${doctor.fullName}`);
+
+  const previousDoctorId = alert.session.doctorId;
+  await prisma.tx(async (tx) => {
+    await tx.intakeSession.update({ where: { id: alert.sessionId }, data: { doctorId: doctor.id } });
+    // The hospital has taken control: automatic escalation no longer applies.
+    await tx.emergencyAlert.update({ where: { id: alertId }, data: { doctorId: doctor.id, escalatedAt: alert.escalatedAt ?? new Date() } });
+  });
+
+  const payload = {
+    alertId, sessionId: alert.sessionId, hospitalId, flaggedReason: alert.flaggedReason,
+    newDoctorId: doctor.id, originalDoctorId: previousDoctorId, assignedBy: 'hospital', timestamp: new Date().toISOString(),
+  };
+  await Promise.all([
+    emitToDoctor(doctor.id, 'emergency_alert', { ...payload, doctorId: doctor.id }),
+    previousDoctorId && previousDoctorId !== doctor.id ? emitToDoctor(previousDoctorId, 'emergency_reassigned', payload) : null,
+    emitToHospital(hospitalId, 'emergency_updated', payload),
+  ]);
+  return { doctor };
+}
+
+/** Closes an open emergency on behalf of the hospital, recording the action taken. */
+export async function closeEmergency({ alertId, hospitalId, actionTaken, actorUserId }) {
+  const alert = await hospitalAlert(alertId, hospitalId);
+  const now = new Date();
+  const { count } = await prisma.emergencyAlert.updateMany({
+    where: { id: alertId, resolved: false },
+    data: { resolved: true, resolvedAt: now, acknowledgedAt: alert.acknowledgedAt ?? now, resolvedBy: actorUserId, actionTaken },
+  });
+  if (!count) throw badRequest('This emergency is already closed');
+
+  const payload = { alertId, sessionId: alert.sessionId, acknowledgedBy: 'hospital', closedBy: 'hospital', timestamp: now.toISOString() };
+  await Promise.all([
+    emitToSession(alert.sessionId, 'emergency_acknowledged', payload), // the patient sees that help responded
+    emitToDoctor(alert.session.doctorId, 'emergency_acknowledged', payload),
+    emitToHospital(hospitalId, 'emergency_acknowledged', payload),
+  ]);
+  return prisma.emergencyAlert.findUnique({ where: { id: alertId } });
+}

@@ -1,5 +1,5 @@
 import { forwardRef, useState } from 'react';
-import { Eye, EyeOff, Loader2, Moon, Sun } from 'lucide-react';
+import { ChevronRight, Eye, EyeOff, Loader2, Moon, Sun } from 'lucide-react';
 import { cn } from './cn.js';
 import { useTheme } from './theme.js';
 import logo from '../assets/logo.png';
@@ -202,20 +202,42 @@ export function Logo({ suffix, className }) {
   );
 }
 
-export function StatCard({ label, value, icon: Icon, tone = 'brand', hint }) {
+/**
+ * Summary tile. With `onClick` it becomes a button that opens the related tab
+ * (keyboard accessible, with a hover affordance).
+ */
+export function StatCard({ label, value, icon: Icon, tone = 'brand', hint, onClick, actionLabel }) {
   const tones = { brand: 'bg-brand-soft text-brand', danger: 'bg-danger-soft text-danger', warn: 'bg-warn-soft text-warn', ok: 'bg-ok-soft text-ok' };
-  return (
-    <Card className="flex items-center gap-4 p-3.5 sm:p-5">
+  const content = (
+    <>
       {Icon && (
         <span className={cn('hidden size-11 shrink-0 place-items-center rounded-xl sm:grid', tones[tone])}>
           <Icon className="size-5" />
         </span>
       )}
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="text-xs leading-tight text-muted sm:text-sm">{label}</p>
         <p className="font-display text-xl font-bold tabular-nums text-fg sm:text-2xl">{value}</p>
         {hint && <p className="text-xs text-muted">{hint}</p>}
       </div>
+      {onClick && <ChevronRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand" />}
+    </>
+  );
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={actionLabel ?? `${label}: ${value}. Open details`}
+        className="group flex w-full cursor-pointer items-center gap-4 rounded-2xl border border-line bg-surface p-3.5 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-md sm:p-5"
+      >
+        {content}
+      </button>
+    );
+  }
+  return (
+    <Card className="flex items-center gap-4 p-3.5 sm:p-5">
+      {content}
     </Card>
   );
 }

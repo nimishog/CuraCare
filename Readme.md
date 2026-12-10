@@ -94,7 +94,7 @@ flow) and the monorepo layout are in [docs/architecture.md](docs/architecture.md
 | Layer | Implementation |
 |---|---|
 | Identity | Firebase Auth. Patients use passwordless email codes (custom tokens); doctors, hospital admins and admins use email + password, with **forgot password** by emailed code (resetting signs out every session). The API verifies the ID token on every request and reads the **role from the database**, never from the client. |
-| Roles | `PATIENT` (own records), `DOCTOR` (clinical work at their hospitals), `HOSPITAL_ADMIN` (one hospital's operations, read-only clinical aggregates, no patient identities), `ADMIN` (platform, read-only aggregates). |
+| Roles | `PATIENT` (own records), `DOCTOR` (clinical work at their hospitals), `HOSPITAL_ADMIN` (one hospital's operations: assigns doctors to and closes its emergencies, approves its doctors, manages its departments; no patient identities), `ADMIN` (platform, read-only aggregates). |
 | Database isolation | PostgreSQL **row-level security** (`FORCE ROW LEVEL SECURITY`). Each request runs with `app.role` / `app.patient_id` set, so a patient can only ever read their own rows, even if a route has a bug. Hospital admins (`app.hospital_id`) see only their hospital's sessions, alerts and visits, never patient profiles. Admins are read-only. |
 | RAG | Each `MedicalRecord` stores a 768-d Gemini embedding (`pgvector`, HNSW cosine index). Chat embeds the question, runs the vector search **through the caller's RLS context**, and asks Gemini to answer only from the retrieved records, with citations. |
 | Realtime | API Gateway WebSocket API on AWS and a `/ws` endpoint locally (same protocol). Connections live in Postgres. |
@@ -164,6 +164,12 @@ Demo accounts (`npm run seed:demo`):
   *Add a hospital admin*). The account starts with a random password: the new
   admin opens the hospital panel and uses **Forgot password?** to set their own.
 - **Platform admins** are created with `npm run create-admin -- <email> <password>`.
+- **Hospital admins control their hospital's emergencies**: assign or reassign an
+  open emergency to an active doctor at the hospital (the doctor is alerted live
+  and automatic escalation stops), or close it with the action taken (the patient
+  sees that help responded). Their database role stays read-only: these actions
+  go through dedicated API endpoints that first confirm the emergency belongs to
+  their hospital.
 - **Forgot password** (provider, hospital and admin sign-in pages) emails a code.
   The response is identical whether or not the account exists, the code is
   single-use, and a reset signs the account out everywhere.
@@ -221,9 +227,9 @@ Vercel URLs in the SAM `FrontendUrls` parameter (CORS) and redeploy.
 
 | Suite | What it covers | Command |
 |---|---|---|
-| API (71 tests) | OTP sign-in and abuse limits, doctor approval, token revocation, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
+| API (76 tests) | OTP sign-in and abuse limits, doctor approval, token revocation, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
 | AI service (31 tests) | Schemas, emergency keywords, question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
-| Browser (19 tests) | Landing page (desktop and mobile), passwordless sign-in, provider queue and patient search, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
+| Browser (23 tests) | Landing page (desktop and mobile), passwordless sign-in, provider queue and patient search, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
 | Live AI (16 tests) | The real Gemini/Groq APIs (costs tokens) | `cd apps/ai-service && .venv/bin/python -m pytest -m live` |
 
 The browser tests and `npm run screenshots` sign in with the demo password `Demo@1234`. If you

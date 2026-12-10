@@ -27,9 +27,9 @@ export default function Overview({ user, history, error }) {
       />
 
       <div className="grid grid-cols-3 gap-3 sm:gap-4">
-        <StatCard icon={FileHeart} label="Recorded visits" value={records.length} />
-        <StatCard icon={CalendarCheck} label="Last visit" value={records[0] ? formatDate(records[0].visitDate, { day: 'numeric', month: 'short' }) : '—'} tone="ok" />
-        <StatCard icon={HeartPulse} label="Active check-ins" value={active.length} tone={active.some((s) => s.status === 'ESCALATED') ? 'danger' : 'warn'} />
+        <StatCard icon={FileHeart} label="Recorded visits" value={records.length} onClick={() => navigate('/app/history')} />
+        <StatCard icon={CalendarCheck} label="Last visit" value={records[0] ? formatDate(records[0].visitDate, { day: 'numeric', month: 'short' }) : '—'} tone="ok" onClick={() => navigate('/app/history')} />
+        <StatCard icon={HeartPulse} label="Active check-ins" value={active.length} tone={active.some((s) => s.status === 'ESCALATED') ? 'danger' : 'warn'} onClick={() => navigate('/app/check-in')} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-5">

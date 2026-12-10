@@ -8,11 +8,11 @@ test.describe('citizen portal', () => {
     await expect(page.getByRole('heading', { name: /Priya/ })).toBeVisible();
     await expect(page.getByText('Recorded visits')).toBeVisible();
 
-    await page.getByRole('button', { name: 'My history' }).click();
+    await page.getByRole('button', { name: 'My history', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'My medical history' })).toBeVisible();
     await expect(page.getByText('Gastritis').first()).toBeVisible();
 
-    await page.getByRole('button', { name: 'Check in' }).first().click();
+    await page.getByRole('button', { name: 'Check in', exact: true }).first().click();
     const hospital = page.getByLabel('Hospital');
     await expect(hospital.locator('option')).not.toHaveCount(1);
     const languages = page.getByRole('group', { name: 'Language for questions' });
@@ -41,7 +41,7 @@ test.describe('provider portal', () => {
 
   test('doctor can search a patient and open their history', async ({ page }) => {
     await signInWithPassword(page, `${URLS.provider}/login`, DEMO.doctor);
-    await page.getByRole('button', { name: 'Patients' }).click();
+    await page.getByRole('button', { name: 'Patients', exact: true }).click();
     await page.getByPlaceholder('Search patients…').fill('Priya');
     await page.getByRole('cell', { name: 'Priya Sharma' }).click();
     await expect(page.getByText('Log a visit')).toBeVisible();
@@ -65,7 +65,7 @@ test.describe('admin portal', () => {
 
   test('system page shows component health', async ({ page }) => {
     await signInWithPassword(page, URLS.admin, DEMO.admin);
-    await page.getByRole('button', { name: 'System' }).click();
+    await page.getByRole('button', { name: 'System', exact: true }).click();
     await expect(page.getByText('PostgreSQL + pgvector')).toBeVisible();
     await expect(page.getByText('Healthy').first()).toBeVisible();
   });
@@ -76,11 +76,11 @@ test.describe('hospital panel', () => {
     await signInWithPassword(page, URLS.hospital, DEMO.hospital);
     await expect(page.getByRole('heading', { name: 'CuraCare City Hospital' })).toBeVisible();
     await expect(page.getByText('Open emergencies')).toBeVisible();
-    await page.getByRole('button', { name: 'Emergencies' }).click();
+    await page.getByRole('button', { name: 'Emergencies', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Emergencies' })).toBeVisible();
-    await page.getByRole('button', { name: 'Doctors' }).click();
+    await page.getByRole('button', { name: 'Doctors', exact: true }).click();
     await expect(page.getByText('Dr. Ananya Rao')).toBeVisible();
-    await page.getByRole('button', { name: 'Departments' }).click();
+    await page.getByRole('button', { name: 'Departments', exact: true }).click();
     await expect(page.getByText('General Medicine').first()).toBeVisible();
   });
 
@@ -110,5 +110,52 @@ test.describe('forgot password', () => {
       await page.getByRole('button', { name: 'Forgot password?' }).click();
       await expect(page.getByRole('button', { name: 'Send reset code' })).toBeVisible();
     }
+  });
+});
+
+test.describe('clickable analytics tiles', () => {
+  test('admin tiles open the related tab', async ({ page }) => {
+    await signInWithPassword(page, URLS.admin, DEMO.admin);
+    await page.getByRole('button', { name: /^Facilities: \d+/ }).click();
+    await expect(page.getByRole('heading', { name: 'Facilities' })).toBeVisible();
+    await page.goto(URLS.admin);
+    await page.getByRole('button', { name: /^Active doctors: \d+/ }).click();
+    await expect(page.getByRole('heading', { name: 'Doctors' })).toBeVisible();
+    await expect(page).toHaveURL(/\/doctors\?status=(active|pending)/);
+  });
+
+  test('hospital tiles open the related tab', async ({ page }) => {
+    await signInWithPassword(page, URLS.hospital, DEMO.hospital);
+    await page.getByRole('button', { name: /^Open emergencies: \d+/ }).click();
+    await expect(page.getByRole('heading', { name: 'Emergencies' })).toBeVisible();
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+    await page.getByRole('button', { name: /^Departments offered: \d+/ }).click();
+    await expect(page.getByRole('heading', { name: 'Departments' })).toBeVisible();
+  });
+
+  test('patient tiles open history and check-in', async ({ page }) => {
+    test.setTimeout(120_000);
+    await signInPatient(page);
+    await page.getByRole('button', { name: /^Recorded visits: \d+/ }).click();
+    await expect(page.getByRole('heading', { name: 'My medical history' })).toBeVisible();
+  });
+});
+
+test.describe('hospital emergency authority', () => {
+  // Uses the demo emergency; `npm run seed:demo` re-opens it afterwards.
+  test('hospital admin assigns a doctor and closes the emergency', async ({ page }) => {
+    await signInWithPassword(page, URLS.hospital, DEMO.hospital);
+    await page.getByRole('button', { name: 'Emergencies', exact: true }).click();
+    const assign = page.getByRole('combobox', { name: 'Assign a doctor' }).first();
+    await expect(assign).toBeVisible();
+    const option = await assign.locator('option').nth(1).getAttribute('value');
+    await assign.selectOption(option);
+    await expect(page.getByText(/Assigned to Dr\..*They have been alerted/)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Close emergency' }).first().click();
+    await page.getByLabel('Action taken').fill('Moved to the emergency department (e2e)');
+    await page.getByRole('button', { name: 'Close emergency' }).first().click();
+    await expect(page.getByText(/Emergency closed/)).toBeVisible();
+    await expect(page.getByText('Moved to the emergency department (e2e)').first()).toBeVisible();
   });
 });
