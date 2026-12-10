@@ -1,7 +1,7 @@
 # Runtime dependencies only (no test tools) for the Lambda bundle
 fastapi>=0.115
 pydantic>=2.10
-pydantic-settings>=2.6
+pydantic-settings>=2.16.4
 python-multipart>=0.0.12
 groq>=0.15
 google-genai>=1.0
