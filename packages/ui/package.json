@@ -8,7 +8,7 @@
     "./assets/*": "./assets/*"
   },
   "peerDependencies": {
-    "lucide-react": "*",
+    "lucide-react": "^1.88.0",
     "motion": "*",
     "react": "^18 || ^19",
     "react-dom": "^18 || ^19"
