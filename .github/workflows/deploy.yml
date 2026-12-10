@@ -60,7 +60,7 @@ jobs:
         with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
       - uses: actions/setup-node@v4
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: '${{ env.PYTHON_VERSION }}' }
       - uses: aws-actions/setup-sam@v2
         with: { use-installer: true }
