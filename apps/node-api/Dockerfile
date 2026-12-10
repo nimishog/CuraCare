@@ -2,7 +2,7 @@
 # Build from the repository root:  docker build -f apps/node-api/Dockerfile -t curacare-api .
 # Targets: runtime (default), tools (migrations, seeding, AI stub).
 
-FROM node:22-bookworm-slim AS deps
+FROM node:25-bookworm-slim AS deps
 WORKDIR /repo
 # All workspace manifests are needed for `npm ci` to match the root lockfile.
 COPY package.json package-lock.json ./
@@ -28,7 +28,7 @@ CMD ["node", "scripts/dbInit.js"]
 FROM tools AS bundle
 RUN BUNDLE_TARGET=server BUNDLE_OUT=/bundle node scripts/buildLambda.js
 
-FROM node:22-bookworm-slim AS runtime
+FROM node:25-bookworm-slim AS runtime
 ENV NODE_ENV=production PORT=5000
 WORKDIR /app
 COPY --from=bundle /bundle .
