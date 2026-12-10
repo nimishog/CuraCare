@@ -13,7 +13,7 @@
     "@curacare/sdk": "*",
     "@curacare/ui": "*",
     "firebase": "^12.6.0",
-    "lucide-react": "^0.460.0",
+    "lucide-react": "^1.88.0",
     "motion": "^11.11.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
