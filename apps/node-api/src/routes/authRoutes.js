@@ -8,6 +8,8 @@ import {
   patientVerifyBody,
   patientRegisterBody,
   resendBody,
+  forgotPasswordBody,
+  resetPasswordBody,
 } from '../schemas/authSchema.js';
 import auth from '../controllers/authController.js';
 
@@ -21,6 +23,10 @@ router.post('/doctor/register', authLimiter, validate({ body: doctorRegisterBody
 router.post('/patient/send-otp', otpSendLimiter, validate({ body: emailBody }), auth.sendPatientOTP);
 router.post('/patient/verify-otp', authLimiter, validate({ body: patientVerifyBody }), auth.verifyPatientOTP);
 router.post('/patient/register', authLimiter, validate({ body: patientRegisterBody }), auth.registerPatient);
+
+// Password reset for doctors, hospital admins and admins (emailed code)
+router.post('/password/forgot', otpSendLimiter, validate({ body: forgotPasswordBody }), auth.forgotPassword);
+router.post('/password/reset', authLimiter, validate({ body: resetPasswordBody }), auth.resetPassword);
 
 router.post('/resend-otp', otpSendLimiter, validate({ body: resendBody }), auth.resendOTP);
 

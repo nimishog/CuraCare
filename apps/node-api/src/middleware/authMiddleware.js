@@ -9,6 +9,7 @@ export async function loadUser(where) {
     include: {
       doctorProfile: { select: { id: true, doctorId: true, isActive: true } },
       patientProfile: { select: { id: true, patientId: true } },
+      hospitalAdminProfile: { select: { id: true, hospitalId: true } },
     },
   });
 
@@ -20,6 +21,7 @@ export async function loadUser(where) {
     throw err;
   }
   if (user.role === 'PATIENT' && !user.patientProfile) return null;
+  if (user.role === 'HOSPITAL_ADMIN' && !user.hospitalAdminProfile) return null;
 
   return {
     id: user.id,
@@ -28,6 +30,8 @@ export async function loadUser(where) {
     role: user.role, // Always sourced from the database, never the token/frontend
     doctorProfileId: user.doctorProfile?.id ?? null,
     patientProfileId: user.patientProfile?.id ?? null,
+    hospitalAdminProfileId: user.hospitalAdminProfile?.id ?? null,
+    hospitalId: user.hospitalAdminProfile?.hospitalId ?? null,
   };
 }
 

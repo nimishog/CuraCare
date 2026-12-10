@@ -37,6 +37,16 @@ export default {
     return otpSent(res);
   }),
 
+  forgotPassword: handle(async (req, res) => {
+    await authService.requestPasswordReset(req.body.email, req.ip);
+    return res.status(200).json({ success: true, message: 'If an account exists for this email, a reset code has been sent.' });
+  }),
+
+  resetPassword: handle(async (req, res) => {
+    await authService.resetPassword(req.body);
+    return res.status(200).json({ success: true, message: 'Password updated. Please sign in with your new password.' });
+  }),
+
   getMe: handle(async (req, res) => {
     const user = await authService.getCurrentUser(req.user);
     return res.status(200).json({ success: true, data: { user } });

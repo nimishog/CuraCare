@@ -5,6 +5,7 @@ export const URLS = {
   citizen: process.env.CITIZEN_URL ?? 'http://localhost:5180',
   provider: process.env.PROVIDER_URL ?? 'http://localhost:5181',
   admin: process.env.ADMIN_URL ?? 'http://localhost:5182',
+  hospital: process.env.HOSPITAL_URL ?? 'http://localhost:5183',
 };
 
 // Demo accounts from `npm run seed:demo` (password Demo@1234). If you changed the
@@ -20,6 +21,10 @@ export const DEMO = {
   admin: {
     email: process.env.E2E_ADMIN_EMAIL || 'demo.admin@example.com',
     password: process.env.E2E_ADMIN_PASSWORD || DEMO_PASSWORD,
+  },
+  hospital: {
+    email: process.env.E2E_HOSPITAL_EMAIL || 'demo.hospital@example.com',
+    password: process.env.E2E_HOSPITAL_PASSWORD || DEMO_PASSWORD,
   },
 };
 

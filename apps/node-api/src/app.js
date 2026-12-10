@@ -6,6 +6,7 @@ import env from './config/env.js';
 import authRoutes from './routes/authRoutes.js';
 import citizenRoutes from './routes/citizenRoutes.js';
 import providerRoutes from './routes/providerRoutes.js';
+import hospitalRoutes from './routes/hospitalRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import catalogRoutes from './routes/catalogRoutes.js';
 import { apiLimiter } from './middleware/rateLimit.js';
@@ -45,6 +46,7 @@ export function createApp() {
   app.use('/api/catalog', catalogRoutes);
   app.use('/api/citizen', citizenRoutes);
   app.use('/api/provider', providerRoutes);
+  app.use('/api/hospital', hospitalRoutes);
   app.use('/api/admin', adminRoutes);
 
   app.use((req, res) => res.status(404).json({ success: false, message: 'Route not found' }));

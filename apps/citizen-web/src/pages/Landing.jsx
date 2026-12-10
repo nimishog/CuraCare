@@ -9,6 +9,7 @@ import {
 import { Button, Logo, ThemeToggle } from '@curacare/ui';
 
 const PROVIDER_URL = import.meta.env.VITE_PROVIDER_URL || 'http://localhost:5181';
+const HOSPITAL_URL = import.meta.env.VITE_HOSPITAL_URL || 'http://localhost:5183';
 
 const ROTATING = ['listens to you', 'speaks your language', 'remembers your history', 'acts in an emergency'];
 
@@ -182,6 +183,7 @@ export default function Landing({ signedIn }) {
             <a href="#features" className="hover:text-fg">Features</a>
             <a href="#how" className="hover:text-fg">How it works</a>
             <a href={PROVIDER_URL} className="hover:text-fg">For doctors</a>
+            <a href={HOSPITAL_URL} className="hover:text-fg">For hospitals</a>
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <ThemeToggle />

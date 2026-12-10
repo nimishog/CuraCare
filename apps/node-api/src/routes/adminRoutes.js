@@ -13,6 +13,7 @@ import {
   doctorParams,
   doctorStatusBody,
   listDoctorsQuery,
+  hospitalAdminBody,
 } from '../schemas/adminSchema.js';
 import * as admin from '../controllers/adminController.js';
 
@@ -39,6 +40,9 @@ router.delete('/hospitals/:hospitalId/departments/:departmentId', validate({ par
 
 router.post('/hospitals/:hospitalId/doctors/:doctorId', validate({ params: hospitalDoctorParams }), admin.linkHospitalDoctor);
 router.delete('/hospitals/:hospitalId/doctors/:doctorId', validate({ params: hospitalDoctorParams }), admin.unlinkHospitalDoctor);
+
+router.get('/hospital-admins', admin.listHospitalAdmins);
+router.post('/hospitals/:id/admins', validate({ params: idParams, body: hospitalAdminBody }), admin.createHospitalAdmin);
 
 router.get('/doctors', validate({ query: listDoctorsQuery }), admin.listDoctors);
 router.patch('/doctors/:doctorId/status', validate({ params: doctorParams, body: doctorStatusBody }), admin.setDoctorStatus);

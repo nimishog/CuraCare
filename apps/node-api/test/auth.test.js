@@ -152,3 +152,48 @@ describe('tokens', () => {
     assert.equal((await t.api('/api/auth/me', { token })).status, 200);
   });
 });
+
+describe('password reset', () => {
+  test('a doctor resets their password with an emailed code; old sessions are signed out', async () => {
+    const doc = await t.registerDoctor();
+    await new Promise((r) => setTimeout(r, 1100)); // token must predate the revocation second
+    const forgot = await t.api('/api/auth/password/forgot', { method: 'POST', body: { email: doc.email } });
+    assert.equal(forgot.status, 200);
+    assert.doesNotMatch(JSON.stringify(forgot.json), /\d{6}/);
+    const r = await t.api('/api/auth/password/reset', { method: 'POST', body: { email: doc.email, otpCode: t.otp(doc.email), newPassword: 'NewPassw0rd' } });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal((await t.api('/api/auth/me', { token: doc.token })).status, 401, 'old session revoked');
+    await assert.rejects(emulatorSignIn('accounts:signInWithPassword', { email: doc.email, password: doc.password }));
+    const fresh = await emulatorSignIn('accounts:signInWithPassword', { email: doc.email, password: 'NewPassw0rd' });
+    assert.equal((await t.api('/api/auth/me', { token: fresh })).status, 200);
+  });
+
+  test('unknown emails and patients get the same response and no code', async () => {
+    const p = await t.registerPatient();
+    const before = t.outbox.length;
+    for (const email of [`${unique()}@example.com`, p.email]) {
+      const r = await t.api('/api/auth/password/forgot', { method: 'POST', body: { email } });
+      assert.equal(r.status, 200);
+      assert.match(r.json.message, /If an account exists/);
+    }
+    assert.equal(t.outbox.length, before, 'no codes sent');
+  });
+
+  test('wrong or reused codes and weak passwords are rejected', async () => {
+    const doc = await t.registerDoctor();
+    await t.api('/api/auth/password/forgot', { method: 'POST', body: { email: doc.email } });
+    const code = t.otp(doc.email);
+    const wrong = code === '000000' ? '111111' : '000000';
+    assert.equal((await t.api('/api/auth/password/reset', { method: 'POST', body: { email: doc.email, otpCode: code, newPassword: 'weak' } })).status, 400);
+    assert.equal((await t.api('/api/auth/password/reset', { method: 'POST', body: { email: doc.email, otpCode: wrong, newPassword: 'Strong1Pass' } })).status, 400);
+    assert.equal((await t.api('/api/auth/password/reset', { method: 'POST', body: { email: doc.email, otpCode: code, newPassword: 'Strong1Pass' } })).status, 200);
+    assert.equal((await t.api('/api/auth/password/reset', { method: 'POST', body: { email: doc.email, otpCode: code, newPassword: 'Other1Pass' } })).status, 400, 'single use');
+  });
+
+  test('a repeated request within the cooldown is not revealed', async () => {
+    const doc = await t.registerDoctor();
+    await t.api('/api/auth/password/forgot', { method: 'POST', body: { email: doc.email } });
+    const again = await t.api('/api/auth/password/forgot', { method: 'POST', body: { email: doc.email } });
+    assert.equal(again.status, 200, 'no 429 that would confirm the account exists');
+  });
+});

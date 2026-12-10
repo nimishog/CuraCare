@@ -21,6 +21,11 @@ export const hospitalDoctorParams = z.object({ hospitalId: uuid('hospital ID'), 
 export const doctorParams = z.object({ doctorId: uuid('doctor ID') });
 export const doctorStatusBody = z.object({ isActive: z.boolean() });
 
+export const hospitalAdminBody = z.object({
+  email: z.string().trim().toLowerCase().email('invalid email'),
+  fullName: z.string().trim().min(1, 'Name is required').max(120),
+});
+
 export const listDoctorsQuery = z.object({
   ...pagination,
   status: z.enum(['pending', 'active', 'all']).default('all'),

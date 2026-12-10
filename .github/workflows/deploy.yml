@@ -127,6 +127,8 @@ jobs:
             project: VERCEL_PROJECT_ID_PROVIDER
           - app: admin-web
             project: VERCEL_PROJECT_ID_ADMIN
+          - app: hospital-web
+            project: VERCEL_PROJECT_ID_HOSPITAL
     env:
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ vars[matrix.project] }}
@@ -140,6 +142,7 @@ jobs:
       VITE_CITIZEN_URL: ${{ vars.CITIZEN_URL }}
       VITE_PROVIDER_URL: ${{ vars.PROVIDER_URL }}
       VITE_ADMIN_URL: ${{ vars.ADMIN_URL }}
+      VITE_HOSPITAL_URL: ${{ vars.HOSPITAL_URL }}
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }

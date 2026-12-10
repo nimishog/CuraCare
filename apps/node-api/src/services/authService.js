@@ -212,6 +212,14 @@ export async function getCurrentUser(user) {
   }
 
   const { email } = await admin.auth().getUser(user.firebaseUid).catch(() => ({}));
+  if (user.role === 'HOSPITAL_ADMIN') {
+    const p = await prisma.hospitalAdminProfile.findUnique({
+      where: { id: user.hospitalAdminProfileId },
+      include: { hospital: { select: { id: true, name: true, city: true } } },
+    });
+    return { id: user.id, role: user.role, loginId: user.loginId, fullName: p.fullName, email: p.email, hospital: p.hospital };
+  }
+
   return { id: user.id, role: user.role, loginId: user.loginId, fullName: 'Administrator', email };
 }
 
@@ -219,4 +227,38 @@ export async function logout(firebaseUid) {
   // Invalidates refresh tokens; verifyIdToken(checkRevoked) then rejects
   // ID tokens issued before this moment.
   await admin.auth().revokeRefreshTokens(firebaseUid);
+}
+
+// ---------------------------------------------------------------------------
+// Password reset (doctors, hospital admins, admins). Patients have no password.
+// Responses never reveal whether an account exists.
+// ---------------------------------------------------------------------------
+
+async function passwordAccount(email) {
+  const fbUser = await admin.auth().getUserByEmail(email).catch(() => null);
+  if (!fbUser) return null;
+  const user = await prisma.user.findUnique({ where: { firebaseUid: fbUser.uid } });
+  if (!user || user.role === 'PATIENT' || !user.isActive || user.deletedAt) return null;
+  return user;
+}
+
+export async function requestPasswordReset(email, requestIp) {
+  if (!(await passwordAccount(email))) return; // same response either way
+  try {
+    await otpService.send(email, 'PASSWORD_RESET', requestIp);
+  } catch (err) {
+    // A cooldown would only happen for real accounts: hide it to avoid enumeration.
+    if (err.status !== 429) throw err;
+  }
+}
+
+export async function resetPassword({ email, otpCode, newPassword }) {
+  if (!(await otpService.verify(email, 'PASSWORD_RESET', otpCode))) {
+    throw badRequest('Invalid or expired code');
+  }
+  const user = await passwordAccount(email);
+  if (!user) throw badRequest('Invalid or expired code');
+  await admin.auth().updateUser(user.firebaseUid, { password: newPassword });
+  // Sign out everywhere: existing sessions used the old password.
+  await admin.auth().revokeRefreshTokens(user.firebaseUid);
 }

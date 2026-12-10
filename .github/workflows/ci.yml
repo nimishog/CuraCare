@@ -90,7 +90,7 @@ jobs:
       FIREBASE_AUTH_EMULATOR_HOST: localhost:9099
       AI_SERVICE_URL: http://localhost:8001
       AI_INTERNAL_API_KEY: ci-internal-key
-      FRONTEND_URL: http://localhost:5180,http://localhost:5181,http://localhost:5182
+      FRONTEND_URL: http://localhost:5180,http://localhost:5181,http://localhost:5182,http://localhost:5183
       DOCTOR_AUTO_APPROVE: 'true'
       EMAIL_OUTBOX_FILE: ${{ github.workspace }}/otp-outbox.jsonl
       # Portals
@@ -103,6 +103,7 @@ jobs:
       VITE_CITIZEN_URL: http://localhost:5180
       VITE_PROVIDER_URL: http://localhost:5181
       VITE_ADMIN_URL: http://localhost:5182
+      VITE_HOSPITAL_URL: http://localhost:5183
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -117,8 +118,8 @@ jobs:
           timeout 90 bash -c 'until curl -sf http://localhost:9099/ >/dev/null; do sleep 1; done'
           SEED_DEMO=true npm run db:init --workspace @curacare/node-api
           (cd apps/node-api && node src/server.js > ../../api.log 2>&1 &)
-          for app in citizen-web provider-web admin-web; do (cd apps/$app && npx vite preview > ../../$app.log 2>&1 &); done
-          for p in 5000/health 5180 5181 5182; do
+          for app in citizen-web provider-web admin-web hospital-web; do (cd apps/$app && npx vite preview > ../../$app.log 2>&1 &); done
+          for p in 5000/health 5180 5181 5182 5183; do
             timeout 60 bash -c "until curl -sf http://localhost:$p >/dev/null; do sleep 1; done"
           done
       - run: npm run test:e2e

@@ -267,3 +267,49 @@ export const systemHealth = handle(async (req, res) => {
     },
   });
 });
+
+// ---- Hospital admins --------------------------------------------------------
+
+export const createHospitalAdmin = handle(async (req, res) => {
+  const { default: firebase } = await import('../config/firebase.js');
+  const { randomBytes } = await import('node:crypto');
+  const { createWithLoginId } = await import('../utils/idGenerator.js');
+  const hospital = await requireHospital(req.params.id);
+  const { email, fullName } = req.body;
+
+  const existing = await firebase.auth().getUserByEmail(email).catch(() => null);
+  if (existing) {
+    const err = new Error('An account with this email already exists');
+    err.status = 409;
+    throw err;
+  }
+
+  // Random password nobody knows: the new admin sets their own with "Forgot password".
+  const fbUser = await firebase.auth().createUser({ email, displayName: fullName, password: randomBytes(24).toString('base64url'), emailVerified: true });
+  try {
+    const user = await createWithLoginId('H', (loginId) =>
+      prisma.user.create({
+        data: {
+          firebaseUid: fbUser.uid, loginId, role: 'HOSPITAL_ADMIN', emailVerified: true,
+          hospitalAdminProfile: { create: { hospitalId: hospital.id, fullName, email } },
+        },
+      }),
+    );
+    return res.status(201).json({
+      success: true,
+      message: `Created. ${fullName} can now use "Forgot password" on the hospital panel to set a password.`,
+      data: { loginId: user.loginId, email, hospital: { id: hospital.id, name: hospital.name } },
+    });
+  } catch (err) {
+    await firebase.auth().deleteUser(fbUser.uid).catch(() => {});
+    throw err;
+  }
+});
+
+export const listHospitalAdmins = handle(async (req, res) => {
+  const admins = await prisma.hospitalAdminProfile.findMany({
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, fullName: true, email: true, createdAt: true, hospital: { select: { id: true, name: true } }, user: { select: { loginId: true } } },
+  });
+  return res.status(200).json({ success: true, data: { admins } });
+});

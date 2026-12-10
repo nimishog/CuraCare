@@ -7,7 +7,7 @@
 #   npm run stack:logs     follow all logs (Ctrl+C stops following, not the stack)
 #
 # Services: Firebase Auth emulator :9099, AI service :8001, API :5000 (+ /ws),
-# citizen :5180, provider :5181, admin :5182. PostgreSQL must already be running.
+# citizen :5180, provider :5181, admin :5182, hospital :5183. PostgreSQL must already be running.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,6 +22,7 @@ SERVICES=(
   "citizen|5180|$ROOT/apps/citizen-web|npx vite"
   "provider|5181|$ROOT/apps/provider-web|npx vite"
   "admin|5182|$ROOT/apps/admin-web|npx vite"
+  "hospital|5183|$ROOT/apps/hospital-web|npx vite"
 )
 
 green() { printf '\033[32m%s\033[0m\n' "$*"; }
@@ -76,6 +77,7 @@ up() {
   echo "Citizen portal   http://localhost:5180"
   echo "Provider portal  http://localhost:5181"
   echo "Admin portal     http://localhost:5182"
+  echo "Hospital panel   http://localhost:5183"
   echo "API              http://localhost:5000   (WebSocket ws://localhost:5000/ws)"
   echo "Logs: npm run stack:logs    Stop: npm run stack:down"
   [ $ok = 1 ]
@@ -102,7 +104,16 @@ down() {
     sleep 1
   done
 
-  # 3. Anything still holding a port (e.g. started by hand): stop it directly.
+  # 3. Safety net: dev processes of this repo whose pidfile was lost (e.g. a
+  #    `node --watch` parent that would keep respawning the API).
+  for pid in $(pgrep -f "node --watch src/server.js|vite|uvicorn app.main:app|firebase emulators:start" 2>/dev/null); do
+    case "$(readlink "/proc/$pid/cwd" 2>/dev/null)" in
+      "$ROOT"|"$ROOT"/apps/*) kill -TERM "$pid" 2>/dev/null ;;
+    esac
+  done
+  sleep 1
+
+  # 4. Anything still holding a port (e.g. started by hand): stop it directly.
   for svc in "${SERVICES[@]}"; do
     IFS='|' read -r name port _ _ <<<"$svc"
     if listening "$port"; then

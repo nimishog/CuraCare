@@ -70,3 +70,45 @@ test.describe('admin portal', () => {
     await expect(page.getByText('Healthy').first()).toBeVisible();
   });
 });
+
+test.describe('hospital panel', () => {
+  test('hospital admin sees their hospital, emergencies, doctors and departments', async ({ page }) => {
+    await signInWithPassword(page, URLS.hospital, DEMO.hospital);
+    await expect(page.getByRole('heading', { name: 'CuraCare City Hospital' })).toBeVisible();
+    await expect(page.getByText('Open emergencies')).toBeVisible();
+    await page.getByRole('button', { name: 'Emergencies' }).click();
+    await expect(page.getByRole('heading', { name: 'Emergencies' })).toBeVisible();
+    await page.getByRole('button', { name: 'Doctors' }).click();
+    await expect(page.getByText('Dr. Ananya Rao')).toBeVisible();
+    await page.getByRole('button', { name: 'Departments' }).click();
+    await expect(page.getByText('General Medicine').first()).toBeVisible();
+  });
+
+  test('a doctor account cannot sign in to the hospital panel', async ({ page }) => {
+    await signInWithPassword(page, URLS.hospital, DEMO.doctor);
+    await expect(page.getByRole('alert')).toContainText(/can't sign in here/);
+  });
+});
+
+test.describe('forgot password', () => {
+  test('provider sign-in links to the reset flow, which emails a code', async ({ page }) => {
+    await page.goto(`${URLS.provider}/login`);
+    await page.getByRole('link', { name: 'Forgot password?' }).click();
+    await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
+    await page.getByLabel('Email').fill(`nobody.${Date.now()}@example.com`);
+    await page.getByRole('button', { name: 'Send reset code' }).click();
+    // Same screen whether or not the account exists (no account enumeration)
+    await expect(page.getByText(/If an account exists for/)).toBeVisible();
+    await expect(page.getByLabel('Digit 1')).toBeVisible();
+    await page.getByRole('button', { name: 'Back to sign in' }).click();
+    await expect(page.getByRole('heading', { name: 'Welcome back, doctor' })).toBeVisible();
+  });
+
+  test('admin and hospital sign-in pages offer password reset', async ({ page }) => {
+    for (const url of [URLS.admin, URLS.hospital]) {
+      await page.goto(url);
+      await page.getByRole('button', { name: 'Forgot password?' }).click();
+      await expect(page.getByRole('button', { name: 'Send reset code' })).toBeVisible();
+    }
+  });
+});

@@ -98,12 +98,33 @@ async function admin() {
   await ctx.close();
 }
 
+async function hospital() {
+  const ctx = await browser.newContext(desktop);
+  const page = await ctx.newPage();
+  await signInWithPassword(page, URLS.hospital, DEMO.hospital);
+  await page.getByText('Open emergencies').waitFor();
+  await settle(page, 1200);
+  await shot(page, 'hospital-overview');
+  await ctx.close();
+
+  const fp = await browser.newContext(desktop);
+  const p = await fp.newPage();
+  await p.goto(`${URLS.provider}/forgot-password`);
+  await p.getByLabel('Email').fill(DEMO.doctor.email);
+  await p.getByRole('button', { name: 'Send reset code' }).click();
+  await p.getByLabel('Digit 1').waitFor();
+  await settle(p);
+  await shot(p, 'forgot-password');
+  await fp.close();
+}
+
 try {
   console.log('Capturing screenshots…');
   await landing();
   await citizen();
   await provider();
   await admin();
+  await hospital();
   console.log(`Saved ${shots.length} screenshots to docs/screenshots/`);
 } finally {
   await browser.close();

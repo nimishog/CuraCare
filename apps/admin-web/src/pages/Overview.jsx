@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Building2, CheckCircle2, ClipboardList, FileHeart, Hourglass, Stethoscope, Users } from 'lucide-react';
 import { api } from '@curacare/sdk';
-import { Alert, Card, PageHeader, Spinner, StatCard } from '@curacare/ui';
-import { ColumnChart, RankedBars } from './charts.jsx';
+import { Alert, Card, ColumnChart, PageHeader, RankedBars, Spinner, StatCard } from '@curacare/ui';
+
 
 const dayLabel = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '');
 

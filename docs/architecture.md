@@ -8,12 +8,14 @@ flowchart LR
         patient(["Patient"])
         doctor(["Doctor"])
         admin(["Administrator"])
+        hadmin(["Hospital admin"])
     end
 
     subgraph vercel["Vercel (static, CDN)"]
         citizen["citizen-web<br/>check-in · history · assistant"]
         provider["provider-web<br/>review queue · patients"]
         adminweb["admin-web<br/>analytics · facilities"]
+        hospitalweb["hospital-web<br/>operations · doctors · departments"]
     end
 
     firebase["Firebase Auth<br/>ID tokens (JWT)"]
@@ -38,6 +40,7 @@ flowchart LR
     patient --> citizen
     doctor --> provider
     admin --> adminweb
+    hadmin --> hospitalweb
 
     vercel -- "sign in" --> firebase
     vercel -- "HTTPS + ID token" --> api
@@ -124,7 +127,7 @@ sequenceDiagram
 
 | Path | What |
 |---|---|
-| `apps/citizen-web`, `apps/provider-web`, `apps/admin-web` | React + Vite + Tailwind v4 portals |
+| `apps/citizen-web`, `apps/provider-web`, `apps/admin-web`, `apps/hospital-web` | React + Vite + Tailwind v4 portals |
 | `apps/node-api` | Express + Prisma API, Lambda handlers, tests |
 | `apps/ai-service` | FastAPI: intake structuring, triage, embeddings, RAG |
 | `packages/ui` | Shared components (AppShell, PatientCard, ChatPanel, …) |
@@ -132,3 +135,13 @@ sequenceDiagram
 | `packages/sdk` | API, auth and realtime client |
 | `infra/` | AWS SAM template and GitHub OIDC deploy role |
 | `e2e/` | Playwright browser tests |
+
+## Roles and row-level security
+
+| Role (`app.role`) | Scope | Patient tables |
+|---|---|---|
+| `patient` | Own rows (`app.patient_id`) | Read/write own profile, sessions, records |
+| `doctor` | Clinical work | Read/write (finer rules in the API) |
+| `hospital_admin` | One hospital (`app.hospital_id`) | **Read-only** sessions, alerts and visits of that hospital; no patient profiles |
+| `admin` | Platform | Read-only, aggregates only in the UI |
+| `system` | Internal jobs (auth, assignment, escalation, OTP) | Full |

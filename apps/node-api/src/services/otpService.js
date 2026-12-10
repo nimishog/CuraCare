@@ -4,7 +4,7 @@ import env from '../config/env.js';
 import { sendOtpEmail } from './emailService.js';
 import { tooMany } from '../utils/httpError.js';
 
-export const OTP_PURPOSES = ['REGISTER_DOCTOR', 'PATIENT_AUTH'];
+export const OTP_PURPOSES = ['REGISTER_DOCTOR', 'PATIENT_AUTH', 'PASSWORD_RESET'];
 
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const minutesAgo = (m) => new Date(Date.now() - m * 60_000);

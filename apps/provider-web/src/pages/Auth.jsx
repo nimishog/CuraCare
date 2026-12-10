@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, LogIn } from 'lucide-react';
-import { api, friendlyAuthError, signInWithPassword } from '@curacare/sdk';
-import { Alert, AuthLayout, Button, Field, Input, PasswordInput, OtpInput, Select } from '@curacare/ui';
+import { api, friendlyAuthError, requestPasswordReset, resetPassword, signInWithPassword } from '@curacare/sdk';
+import { Alert, AuthLayout, Button, Field, ForgotPasswordFlow, Input, PasswordInput, OtpInput, Select } from '@curacare/ui';
 
 export function LoginPage({ sessionError }) {
   const [email, setEmail] = useState('');
@@ -35,6 +35,7 @@ export function LoginPage({ sessionError }) {
       <form onSubmit={submit} className="space-y-4">
         <Field label="Email"><Input type="email" required autoFocus autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
         <Field label="Password"><PasswordInput required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <div className="-mt-1 text-right"><Link to="/forgot-password" className="text-sm text-brand hover:underline">Forgot password?</Link></div>
         <Button type="submit" size="lg" className="w-full" loading={busy} icon={LogIn}>Sign in</Button>
       </form>
     </AuthLayout>
@@ -154,6 +155,15 @@ export function RegisterPage() {
           </motion.div>
         )}
       </AnimatePresence>
+    </AuthLayout>
+  );
+}
+
+export function ForgotPasswordPage() {
+  const navigate = useNavigate();
+  return (
+    <AuthLayout portal="Provider" title="Reset your password" subtitle="We'll email you a code to set a new password.">
+      <ForgotPasswordFlow requestCode={requestPasswordReset} resetPassword={resetPassword} onBack={() => navigate('/login')} />
     </AuthLayout>
   );
 }

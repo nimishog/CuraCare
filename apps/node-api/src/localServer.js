@@ -51,7 +51,10 @@ export async function startLocalServer({ port = env.port } = {}) {
     async close() {
       for (const ws of wss.clients) ws.terminate();
       wss.close();
-      await new Promise((resolve) => httpServer.close(resolve));
+      // Drop idle keep-alive sockets too, so `node --watch` restarts don't hit EADDRINUSE.
+      const closed = new Promise((resolve) => httpServer.close(resolve));
+      httpServer.closeAllConnections();
+      await closed;
     },
   };
 }

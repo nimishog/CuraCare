@@ -37,6 +37,10 @@ export const patientRegisterBody = z.object({
   bloodType: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).optional(),
 });
 
+export const forgotPasswordBody = z.object({ email });
+
+export const resetPasswordBody = z.object({ email, otpCode, newPassword: password });
+
 export const resendBody = z.object({
   email,
   purpose: z.enum(['REGISTER_DOCTOR', 'PATIENT_AUTH']),

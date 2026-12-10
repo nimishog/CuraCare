@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link2, Plus } from 'lucide-react';
+import { Link2, Plus, UserPlus } from 'lucide-react';
 import { api } from '@curacare/sdk';
 import { Alert, Badge, Button, Card, CardHeader, DataTable, Field, Input, PageHeader, Select } from '@curacare/ui';
 
@@ -8,19 +8,22 @@ export default function Facilities() {
   const [departments, setDepartments] = useState([]);
   const [form, setForm] = useState({ name: '', address: '', city: '' });
   const [link, setLink] = useState({ hospitalId: '', departmentId: '' });
+  const [ha, setHa] = useState({ hospitalId: '', fullName: '', email: '' });
+  const [hospitalAdmins, setHospitalAdmins] = useState([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
 
   const load = useCallback(() => {
     api('/api/admin/analytics/facilities').then((d) => setFacilities(d.facilities)).catch((e) => setMsg({ tone: 'danger', text: e.message }));
     api('/api/admin/departments?limit=100').then((d) => setDepartments(d.departments)).catch(() => {});
+    api('/api/admin/hospital-admins').then((d) => setHospitalAdmins(d.admins)).catch(() => {});
   }, []);
   useEffect(load, [load]);
 
   const run = async (fn, ok) => {
     setBusy(true);
     setMsg(null);
-    try { await fn(); setMsg({ tone: 'ok', text: ok }); load(); } catch (e) { setMsg({ tone: 'danger', text: e.message }); } finally { setBusy(false); }
+    try { const r = await fn(); setMsg({ tone: 'ok', text: (typeof ok === 'function' ? ok(r) : ok) }); load(); } catch (e) { setMsg({ tone: 'danger', text: e.message }); } finally { setBusy(false); }
   };
 
   return (
@@ -69,6 +72,37 @@ export default function Facilities() {
             </Field>
             <Button type="submit" loading={busy}>Link</Button>
           </form>
+        </Card>
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader icon={UserPlus} title="Add a hospital admin" subtitle="They manage one hospital in the hospital panel." />
+          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => api(`/api/admin/hospitals/${ha.hospitalId}/admins`, { method: 'POST', body: { fullName: ha.fullName, email: ha.email } }).then((r) => { setHa({ hospitalId: '', fullName: '', email: '' }); return r; }), () => 'Hospital admin created. Ask them to open the hospital panel and use "Forgot password?" to set their password.'); }}>
+            <Field label="Hospital">
+              <Select required value={ha.hospitalId} onChange={(e) => setHa({ ...ha, hospitalId: e.target.value })}>
+                <option value="">Select</option>
+                {(facilities ?? []).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+              </Select>
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Full name"><Input required value={ha.fullName} onChange={(e) => setHa({ ...ha, fullName: e.target.value })} /></Field>
+              <Field label="Email"><Input required type="email" value={ha.email} onChange={(e) => setHa({ ...ha, email: e.target.value })} /></Field>
+            </div>
+            <Button type="submit" loading={busy}>Create hospital admin</Button>
+          </form>
+        </Card>
+        <Card>
+          <CardHeader title="Hospital admins" subtitle={`${hospitalAdmins.length} account(s)`} />
+          <div className="space-y-2">
+            {hospitalAdmins.length === 0 && <p className="text-sm text-muted">None yet.</p>}
+            {hospitalAdmins.map((a) => (
+              <div key={a.id} className="flex items-center justify-between gap-3 rounded-xl bg-surface-2/60 px-4 py-2.5 text-sm">
+                <div><p className="font-medium text-fg">{a.fullName}</p><p className="text-xs text-muted">{a.email}</p></div>
+                <Badge>{a.hospital.name}</Badge>
+              </div>
+            ))}
+          </div>
         </Card>
       </div>
     </>

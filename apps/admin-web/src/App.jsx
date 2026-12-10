@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Activity, BarChart3, Building2, LogIn, UserCheck } from 'lucide-react';
-import { friendlyAuthError, signInWithPassword, signOut, useSession } from '@curacare/sdk';
-import { Alert, AppShell, AuthLayout, Button, Field, Input, PasswordInput, Spinner } from '@curacare/ui';
+import { friendlyAuthError, requestPasswordReset, resetPassword, signInWithPassword, signOut, useSession } from '@curacare/sdk';
+import { Alert, AppShell, AuthLayout, Button, Field, ForgotPasswordFlow, Input, PasswordInput, Spinner } from '@curacare/ui';
 import Overview from './pages/Overview.jsx';
 import Facilities from './pages/Facilities.jsx';
 import Doctors from './pages/Doctors.jsx';
@@ -13,6 +13,7 @@ function Login({ sessionError }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(sessionError || '');
+  const [forgot, setForgot] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -25,12 +26,20 @@ function Login({ sessionError }) {
       setBusy(false);
     }
   };
+  if (forgot) {
+    return (
+      <AuthLayout portal="Admin" title="Reset your password" subtitle="We'll email you a code to set a new password.">
+        <ForgotPasswordFlow requestCode={requestPasswordReset} resetPassword={resetPassword} onBack={() => setForgot(false)} initialEmail={email} />
+      </AuthLayout>
+    );
+  }
   return (
     <AuthLayout portal="Admin" title="Administration" subtitle="Regional analytics and facility management." footer="Admin accounts are created by your CuraCare operator.">
       {error && <Alert tone="danger" className="mb-4">{error}</Alert>}
       <form onSubmit={submit} className="space-y-4">
         <Field label="Email"><Input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
         <Field label="Password"><PasswordInput required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <div className="-mt-1 text-right"><button type="button" onClick={() => setForgot(true)} className="cursor-pointer text-sm text-brand hover:underline">Forgot password?</button></div>
         <Button type="submit" size="lg" className="w-full" loading={busy} icon={LogIn}>Sign in</Button>
       </form>
     </AuthLayout>

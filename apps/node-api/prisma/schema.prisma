@@ -10,6 +10,7 @@ datasource db {
 
 enum Role {
   ADMIN
+  HOSPITAL_ADMIN
   DOCTOR
   PATIENT
 }
@@ -36,8 +37,9 @@ model User {
   updatedAt     DateTime        @updatedAt
   deletedAt     DateTime?
 
-  doctorProfile DoctorProfile?
-  patientProfile PatientProfile?
+  doctorProfile        DoctorProfile?
+  patientProfile       PatientProfile?
+  hospitalAdminProfile HospitalAdminProfile?
 
   @@index([firebaseUid])
   @@index([loginId])
@@ -102,6 +104,7 @@ model Hospital {
   patients    PatientHospital[]
   records     MedicalRecord[]
   sessions    IntakeSession[]
+  admins      HospitalAdminProfile[]
 
   @@index([name])
 }
@@ -183,7 +186,10 @@ model MedicalRecord {
   duration     Int       @default(0)
   notes        String?   @db.Text
   prescription Json?
-  // Gemini embedding of the record text for RAG (cosine similarity, HNSW index)
+  // Gemini embedding of the record text for RAG (cosine similarity).
+  // The HNSW index is created in raw SQL (migration 20261210180000): Prisma cannot
+  // express it, so DELETE any "DROP INDEX MedicalRecord_embedding_hnsw_idx" that
+  // `prisma migrate diff/dev` generates.
   embedding    Unsupported("vector(768)")?
   embeddedAt   DateTime?
   createdAt    DateTime  @default(now())
@@ -322,4 +328,20 @@ model WsConnection {
 
   @@index([rooms], type: Gin)
   @@index([expiresAt])
+}
+
+// Manages one hospital through the hospital panel (departments, its doctors,
+// live emergencies, operational metrics). Never sees patient identities.
+model HospitalAdminProfile {
+  id         String   @id @default(uuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hospitalId String
+  hospital   Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  fullName   String
+  email      String   @unique
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([hospitalId])
 }

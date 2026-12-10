@@ -8,3 +8,5 @@ export { AppShell, AuthLayout, PageHeader } from './layout.jsx';
 export {
   DataTable, PatientCard, OtpInput, ChatPanel, RecordTimeline, ageFrom, formatDate, formatDateTime,
 } from './data.jsx';
+export { ColumnChart, RankedBars } from './charts.jsx';
+export { ForgotPasswordFlow } from './forgotPassword.jsx';

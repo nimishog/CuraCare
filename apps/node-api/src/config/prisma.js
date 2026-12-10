@@ -17,7 +17,8 @@ export const basePrisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 const setContextSql = (ctx) => basePrisma.$executeRaw`
   SELECT set_config('app.role', ${ctx.role}, true),
          set_config('app.user_id', ${ctx.userId ?? ''}, true),
-         set_config('app.patient_id', ${ctx.patientId ?? ''}, true)`;
+         set_config('app.patient_id', ${ctx.patientId ?? ''}, true),
+         set_config('app.hospital_id', ${ctx.hospitalId ?? ''}, true)`;
 
 /**
  * Returns a Prisma client whose every query runs in a transaction that first
@@ -43,7 +44,8 @@ export function scopedPrisma(ctx) {
       await tx.$executeRaw`
         SELECT set_config('app.role', ${ctx.role}, true),
                set_config('app.user_id', ${ctx.userId ?? ''}, true),
-               set_config('app.patient_id', ${ctx.patientId ?? ''}, true)`;
+               set_config('app.patient_id', ${ctx.patientId ?? ''}, true),
+         set_config('app.hospital_id', ${ctx.hospitalId ?? ''}, true)`;
       return fn(tx);
     }, options);
 
@@ -54,11 +56,13 @@ export function scopedPrisma(ctx) {
 // doctor assignment, emergency escalation, OTP storage, WebSocket registry.
 export const systemPrisma = scopedPrisma({ role: 'system' });
 
-// RLS context for an authenticated request user.
+// RLS context for an authenticated request user (role names: patient, doctor,
+// admin, hospital_admin, system).
 export function contextFor(user) {
   return {
     role: user.role.toLowerCase(),
     userId: user.id,
     patientId: user.patientProfileId ?? null,
+    hospitalId: user.hospitalId ?? null,
   };
 }

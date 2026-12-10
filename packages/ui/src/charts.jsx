@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Table2, BarChart3 } from 'lucide-react';
-import { Card, DataTable, cn } from '@curacare/ui';
+import { cn } from './cn.js';
+import { Card } from './primitives.jsx';
+import { DataTable } from './data.jsx';
 
 // Rounded, even maximum so the mid tick is a whole number (counts never show "3.5").
 const niceMax = (v) => {

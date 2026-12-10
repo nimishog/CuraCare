@@ -2,6 +2,7 @@
 // Usage: npm run seed:demo   (needs `npm run seed` first; Firebase emulator or real project)
 //
 //   Admin     demo.admin@example.com    / Demo@1234   (admin portal)
+//   Hospital  demo.hospital@example.com / Demo@1234   (hospital panel, CuraCare City Hospital)
 //   Doctor    demo.doctor@example.com   / Demo@1234   (provider portal, General Medicine)
 //   Doctor    demo.gastro@example.com   / Demo@1234   (provider portal, Gastroenterology)
 //   Patient   demo.patient@example.com  (citizen portal; sign in with an email code)
@@ -23,6 +24,10 @@ async function firebaseUser(email, password, displayName) {
 
 async function ensureUser({ email, role, prefix, profile }) {
   const fb = await firebaseUser(email, role === 'PATIENT' ? undefined : PASSWORD, profile?.fullName);
+  if (role === 'HOSPITAL_ADMIN') {
+    const stale = await prisma.hospitalAdminProfile.findUnique({ where: { email } });
+    if (stale) return prisma.user.update({ where: { id: stale.userId }, data: { firebaseUid: fb.uid } });
+  }
   const existing = await prisma.user.findUnique({ where: { firebaseUid: fb.uid } });
   if (existing) return existing;
 
@@ -44,6 +49,7 @@ async function ensureUser({ email, role, prefix, profile }) {
         emailVerified: true,
         ...(role === 'DOCTOR' && { doctorProfile: { create: { doctorId: loginId, email, ...profile } } }),
         ...(role === 'PATIENT' && { patientProfile: { create: { patientId: loginId, email, ...profile } } }),
+        ...(role === 'HOSPITAL_ADMIN' && { hospitalAdminProfile: { create: { email, ...profile } } }),
       },
     }),
   );
@@ -81,6 +87,7 @@ async function main() {
   );
 
   await ensureUser({ email: 'demo.admin@example.com', role: 'ADMIN', prefix: 'A' });
+  await ensureUser({ email: 'demo.hospital@example.com', role: 'HOSPITAL_ADMIN', prefix: 'H', profile: { fullName: 'Meera Kapoor', hospitalId: hospital.id } });
 
   const doctors = {};
   for (const [key, email, fullName, specialization, deptName] of [
@@ -196,6 +203,7 @@ main()
   .then(() => {
     console.log(`
 Admin    demo.admin@example.com   / ${PASSWORD}
+Hospital demo.hospital@example.com / ${PASSWORD}   (CuraCare City Hospital)
 Doctor   demo.doctor@example.com  / ${PASSWORD}   (General Medicine, has a queue + 1 emergency)
 Doctor   demo.gastro@example.com  / ${PASSWORD}
 Patient  demo.patient@example.com  (email code; dev codes appear in the API log)`);

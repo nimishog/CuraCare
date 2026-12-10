@@ -2,8 +2,16 @@
 
 AI-assisted patient intake and lifelong medical records for hospital OPDs.
 Patients check in from their phone in their own language. Doctors get an
-AI-prepared clinical summary and live emergency alerts. Citizens can ask
-questions about their own records with a RAG assistant.
+AI-prepared clinical summary and live emergency alerts. Hospitals run their
+operations from a hospital panel, and administrators see regional analytics.
+Citizens can ask questions about their own records with a RAG assistant.
+
+| Portal | For | Local URL |
+|---|---|---|
+| Citizen | Patients: check-in, medical history, records assistant | http://localhost:5180 |
+| Provider | Doctors: review queue, emergencies, patient records | http://localhost:5181 |
+| Admin | Platform administrators: regional analytics, facilities, approvals | http://localhost:5182 |
+| Hospital | Hospital administrators: one hospital's operations, doctors, departments | http://localhost:5183 |
 
 ## Screenshots
 
@@ -16,6 +24,8 @@ questions about their own records with a RAG assistant.
 | <img src="docs/screenshots/provider-queue.png" alt="Provider review queue showing an emergency alert and AI intake summary" width="440"> | <img src="docs/screenshots/provider-patient.png" alt="Patient record with visit logging and AI questions about the patient" width="440"> |
 | **Admin: regional analytics (aggregates only)** | **Patient: check-in in five languages** |
 | <img src="docs/screenshots/admin-analytics.png" alt="Admin analytics with check-ins and emergencies per day" width="440"> | <img src="docs/screenshots/citizen-checkin.png" alt="Check-in form with hospital and language selection" width="440"> |
+| **Hospital panel: operations overview** | **Forgot password (doctors, hospital and platform admins)** |
+| <img src="docs/screenshots/hospital-overview.png" alt="Hospital panel with this hospital's emergencies, queue and doctors" width="440"> | <img src="docs/screenshots/forgot-password.png" alt="Password reset with an emailed code" width="440"> |
 | **Patient: overview** | **Light theme and mobile** |
 | <img src="docs/screenshots/citizen-overview.png" alt="Patient overview with stats and recent visits" width="440"> | <img src="docs/screenshots/landing-light.png" alt="Landing page in light theme" width="300"> <img src="docs/screenshots/landing-mobile.png" alt="Landing page on a phone" width="110"> |
 
@@ -29,12 +39,14 @@ flowchart LR
         patient(["Patient"])
         doctor(["Doctor"])
         admin(["Administrator"])
+        hadmin(["Hospital admin"])
     end
 
     subgraph vercel["Vercel (static, CDN)"]
         citizen["citizen-web<br/>check-in · history · assistant"]
         provider["provider-web<br/>review queue · patients"]
         adminweb["admin-web<br/>analytics · facilities"]
+        hospitalweb["hospital-web<br/>operations · doctors · departments"]
     end
 
     firebase["Firebase Auth<br/>ID tokens (JWT)"]
@@ -59,6 +71,7 @@ flowchart LR
     patient --> citizen
     doctor --> provider
     admin --> adminweb
+    hadmin --> hospitalweb
 
     vercel -- "sign in" --> firebase
     vercel -- "HTTPS + ID token" --> api
@@ -80,8 +93,9 @@ flow) and the monorepo layout are in [docs/architecture.md](docs/architecture.md
 
 | Layer | Implementation |
 |---|---|
-| Identity | Firebase Auth. Patients use passwordless email codes (custom tokens); doctors and admins use email + password. The API verifies the ID token on every request and reads the **role from the database**, never from the client. |
-| Database isolation | PostgreSQL **row-level security** (`FORCE ROW LEVEL SECURITY`). Each request runs with `app.role` / `app.patient_id` set, so a patient can only ever read their own rows, even if a route has a bug. Admins are read-only. |
+| Identity | Firebase Auth. Patients use passwordless email codes (custom tokens); doctors, hospital admins and admins use email + password, with **forgot password** by emailed code (resetting signs out every session). The API verifies the ID token on every request and reads the **role from the database**, never from the client. |
+| Roles | `PATIENT` (own records), `DOCTOR` (clinical work at their hospitals), `HOSPITAL_ADMIN` (one hospital's operations, read-only clinical aggregates, no patient identities), `ADMIN` (platform, read-only aggregates). |
+| Database isolation | PostgreSQL **row-level security** (`FORCE ROW LEVEL SECURITY`). Each request runs with `app.role` / `app.patient_id` set, so a patient can only ever read their own rows, even if a route has a bug. Hospital admins (`app.hospital_id`) see only their hospital's sessions, alerts and visits, never patient profiles. Admins are read-only. |
 | RAG | Each `MedicalRecord` stores a 768-d Gemini embedding (`pgvector`, HNSW cosine index). Chat embeds the question, runs the vector search **through the caller's RLS context**, and asks Gemini to answer only from the retrieved records, with citations. |
 | Realtime | API Gateway WebSocket API on AWS and a `/ws` endpoint locally (same protocol). Connections live in Postgres. |
 | Escalation | When an emergency is raised, a one-off EventBridge Scheduler event fires after 10 minutes. Nothing runs while there are no emergencies, so Neon can scale to zero. |
@@ -89,7 +103,7 @@ flow) and the monorepo layout are in [docs/architecture.md](docs/architecture.md
 
 ### Cost: scales to zero
 
-The idle cost is about $0. Vercel Hobby serves the 3 portals. AWS Lambda,
+The idle cost is about $0. Vercel Hobby serves the 4 portals. AWS Lambda,
 Function URLs, the WebSocket API and EventBridge Scheduler are all pay per
 request, with generous free tiers. Neon's free tier suspends compute when idle
 (expect a cold start of about 0.5–1s). There is no Redis, NAT gateway, RDS
@@ -103,7 +117,7 @@ Prerequisites: Node 20+, Python 3.12+, PostgreSQL 15+ with `pgvector`.
 npm install                                   # all workspaces
 cp apps/node-api/.env.example apps/node-api/.env      # set DATABASE_URL / DATABASE_MIGRATION_URL, Gmail SMTP
 cp apps/ai-service/.env.example apps/ai-service/.env  # GEMINI_API_KEY, GROQ_API_KEY
-for a in citizen-web provider-web admin-web; do cp apps/$a/.env.example apps/$a/.env; done
+for a in citizen-web provider-web admin-web hospital-web; do cp apps/$a/.env.example apps/$a/.env; done
 
 cd apps/node-api
 npx prisma migrate deploy        # schema + RLS policies + pgvector index
@@ -121,7 +135,7 @@ npm run stack:down               # stop everything (~1s)
 ```
 
 `stack:up` starts the Firebase Auth emulator (:9099), the AI service (:8001), the
-API (:5000 + `/ws`) and the three portals. PostgreSQL must already be running.
+API (:5000 + `/ws`) and the four portals (:5180–5183). PostgreSQL must already be running.
 Emulator accounts are saved to `.dev/emulator-data` on `stack:down` and restored
 on the next `stack:up`. Logs live in `.dev/logs/`.
 
@@ -130,6 +144,7 @@ Demo accounts (`npm run seed:demo`):
 | Portal | Login |
 |---|---|
 | Admin | `demo.admin@example.com` / `Demo@1234` |
+| Hospital panel | `demo.hospital@example.com` / `Demo@1234` (CuraCare City Hospital) |
 | Provider | `demo.doctor@example.com` / `Demo@1234` (queue with an emergency) |
 | Citizen | `demo.patient@example.com`: use the email code (printed in `.dev/logs/api.log` until SMTP is set up) |
 
@@ -138,6 +153,20 @@ Demo accounts (`npm run seed:demo`):
 | Citizen | http://localhost:5180 |
 | Provider | http://localhost:5181 |
 | Admin | http://localhost:5182 |
+| Hospital | http://localhost:5183 |
+
+### Accounts and passwords
+
+- **Patients** have no password: they sign in with a 6-digit code emailed to them.
+- **Doctors** register in the provider portal. They need approval from the
+  platform admin (Admin → Doctors) or their hospital's admin (Hospital → Doctors).
+- **Hospital admins** are created by the platform admin (Admin → Facilities →
+  *Add a hospital admin*). The account starts with a random password: the new
+  admin opens the hospital panel and uses **Forgot password?** to set their own.
+- **Platform admins** are created with `npm run create-admin -- <email> <password>`.
+- **Forgot password** (provider, hospital and admin sign-in pages) emails a code.
+  The response is identical whether or not the account exists, the code is
+  single-use, and a reset signs the account out everywhere.
 
 ### OTP email (Gmail)
 
@@ -175,14 +204,14 @@ settings → Service accounts) and enable the Email/Password provider.
 
 ### 3. Frontends: Vercel
 
-Create three Vercel projects from this repository. Set **Root Directory** to
-`apps/citizen-web`, `apps/provider-web` and `apps/admin-web` respectively;
+Create four Vercel projects from this repository. Set **Root Directory** to
+`apps/citizen-web`, `apps/provider-web`, `apps/admin-web` and `apps/hospital-web` respectively;
 Vercel detects the Turborepo. Set these environment variables in each project:
 
 ```
 VITE_API_URL=<ApiUrl>          VITE_WS_URL=<WebSocketUrl>
 VITE_FIREBASE_API_KEY=…  VITE_FIREBASE_AUTH_DOMAIN=…  VITE_FIREBASE_PROJECT_ID=…  VITE_FIREBASE_APP_ID=…
-VITE_CITIZEN_URL / VITE_PROVIDER_URL / VITE_ADMIN_URL = the three Vercel URLs
+VITE_CITIZEN_URL / VITE_PROVIDER_URL / VITE_ADMIN_URL / VITE_HOSPITAL_URL = the four Vercel URLs
 ```
 
 Do not set `VITE_FIREBASE_AUTH_EMULATOR_URL` in production. Then put the three
@@ -192,9 +221,9 @@ Vercel URLs in the SAM `FrontendUrls` parameter (CORS) and redeploy.
 
 | Suite | What it covers | Command |
 |---|---|---|
-| API (56 tests) | OTP sign-in and abuse limits, doctor approval, token revocation, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
+| API (71 tests) | OTP sign-in and abuse limits, doctor approval, token revocation, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
 | AI service (31 tests) | Schemas, emergency keywords, question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
-| Browser (15 tests) | Landing page (desktop and mobile), passwordless sign-in, provider queue and patient search, admin charts and health | `npm run test:e2e` (needs the stack running and `seed:demo`) |
+| Browser (19 tests) | Landing page (desktop and mobile), passwordless sign-in, provider queue and patient search, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
 | Live AI (16 tests) | The real Gemini/Groq APIs (costs tokens) | `cd apps/ai-service && .venv/bin/python -m pytest -m live` |
 
 The browser tests and `npm run screenshots` sign in with the demo password `Demo@1234`. If you
@@ -246,7 +275,7 @@ manually):
 
 1. Neon migrations.
 2. `sam deploy` using AWS OIDC: short-lived credentials, no AWS keys in GitHub.
-3. The three portals on Vercel, built with the new API and WebSocket URLs.
+3. The four portals on Vercel, built with the new API and WebSocket URLs.
 4. A smoke test.
 
 One-time setup:
@@ -261,9 +290,9 @@ One-time setup:
 |---|---|
 | `DATABASE_URL` (Neon pooled), `DATABASE_MIGRATION_URL` (Neon direct) | `AWS_DEPLOY_ROLE_ARN` (output of step 1), `AWS_REGION`, `STACK_NAME` |
 | `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | `FIREBASE_PROJECT_ID`, `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_APP_ID` |
-| `GEMINI_API_KEY`, `GROQ_API_KEY`, `INTERNAL_API_KEY` (random, `openssl rand -hex 32`) | `FRONTEND_URLS` (the 3 portal URLs, comma-separated), `CITIZEN_URL`, `PROVIDER_URL`, `ADMIN_URL` |
+| `GEMINI_API_KEY`, `GROQ_API_KEY`, `INTERNAL_API_KEY` (random, `openssl rand -hex 32`) | `FRONTEND_URLS` (the 4 portal URLs, comma-separated), `CITIZEN_URL`, `PROVIDER_URL`, `ADMIN_URL`, `HOSPITAL_URL` |
 | `SMTP_USER`, `SMTP_PASS` (Gmail App Password) | |
-| `VERCEL_TOKEN` | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_CITIZEN`, `VERCEL_PROJECT_ID_PROVIDER`, `VERCEL_PROJECT_ID_ADMIN` |
+| `VERCEL_TOKEN` | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_CITIZEN`, `VERCEL_PROJECT_ID_PROVIDER`, `VERCEL_PROJECT_ID_ADMIN`, `VERCEL_PROJECT_ID_HOSPITAL` |
 
 The Vercel job is skipped until `VERCEL_ORG_ID` is set. If you prefer Vercel's
 Git integration instead, leave it unset.

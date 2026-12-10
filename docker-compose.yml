@@ -5,7 +5,7 @@
 #     docker compose --profile stub up --build # no API keys: deterministic stub AI
 #   docker compose down                       # stop (add -v to also delete the database)
 #
-# Portals: http://localhost:5180 (citizen), :5181 (provider), :5182 (admin); API :5000.
+# Portals: http://localhost:5180 (citizen), :5181 (provider), :5182 (admin), :5183 (hospital); API :5000.
 # Uses the same ports as `npm run stack:up`, so stop that first.
 # Demo accounts are created by db-init (SEED_DEMO=false to skip); see Readme.md.
 
@@ -101,7 +101,7 @@ services:
     restart: unless-stopped
     environment:
       <<: *api-env
-      FRONTEND_URL: http://localhost:5180,http://localhost:5181,http://localhost:5182
+      FRONTEND_URL: http://localhost:5180,http://localhost:5181,http://localhost:5182,http://localhost:5183
       DOCTOR_AUTO_APPROVE: 'true'
       # Optional: real OTP emails (Gmail App Password). Without them, codes are printed in `docker compose logs api`.
       SMTP_HOST: smtp.gmail.com
@@ -140,6 +140,14 @@ services:
       args: { APP: admin-web }
     ports:
       - "5182:80"
+
+  hospital:
+    <<: *web
+    build:
+      <<: *web-build
+      args: { APP: hospital-web }
+    ports:
+      - "5183:80"
 
 volumes:
   pgdata:

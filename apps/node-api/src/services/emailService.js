@@ -34,6 +34,7 @@ const isReservedDomain = (address) => RESERVED_DOMAIN.test(address);
 const PURPOSE_TEXT = {
   REGISTER_DOCTOR: 'complete your CuraCare provider registration',
   PATIENT_AUTH: 'sign in to CuraCare',
+  PASSWORD_RESET: 'reset your CuraCare password',
 };
 
 export function emailTransportName() {

@@ -10,6 +10,7 @@ COPY apps/node-api/package.json apps/node-api/
 COPY apps/citizen-web/package.json apps/citizen-web/
 COPY apps/provider-web/package.json apps/provider-web/
 COPY apps/admin-web/package.json apps/admin-web/
+COPY apps/hospital-web/package.json apps/hospital-web/
 COPY apps/ai-service/package.json apps/ai-service/
 COPY packages/ui/package.json packages/ui/
 COPY packages/config/package.json packages/config/
