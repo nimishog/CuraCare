@@ -139,7 +139,9 @@ jobs:
               "SmtpPass=none" \
               "FrontendUrls=http://localhost:5180" \
               "ApiRateLimitPerMinute=100000000" \
-              "AiDailyLimitTotal=100000000"
+              "AiDailyLimitTotal=100000000" \
+              "WsThrottleRate=5000" \
+              "WsThrottleBurst=10000"
 
       # ------------------------------------------------------------ stack URLs
       - name: Stack outputs

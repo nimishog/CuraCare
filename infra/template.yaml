@@ -49,6 +49,15 @@ Parameters:
     Description: >
       AI-backed requests per UTC day for the whole platform (a cost brake; per-user
       limits are AI_DAILY_LIMIT_PATIENT / _DOCTOR, default 100 / 300).
+  WsThrottleRate:
+    Type: Number
+    Default: 500
+    Description: >
+      WebSocket API requests per second (connects and messages, all clients together).
+      The first load test showed 50 rejecting most of 10,000 clients.
+  WsThrottleBurst:
+    Type: Number
+    Default: 1000
   UseStubAi:
     Type: String
     Default: 'false'
@@ -216,8 +225,8 @@ Resources:
       StageName: !Ref Stage
       AutoDeploy: true
       DefaultRouteSettings:
-        ThrottlingBurstLimit: 100
-        ThrottlingRateLimit: 50
+        ThrottlingBurstLimit: !Ref WsThrottleBurst
+        ThrottlingRateLimit: !Ref WsThrottleRate
 
   WsInvokePermission:
     Type: AWS::Lambda::Permission
