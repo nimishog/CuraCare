@@ -36,7 +36,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci --workspace @curacare/node-api --include-workspace-root=false
-      - run: npx prisma migrate deploy
+      - name: Migrations (retried: the first connection may wake Neon's compute from zero)
+        run: for i in 1 2 3; do npx prisma migrate deploy && break; [ "$i" = 3 ] && exit 1; sleep 10; done
         working-directory: apps/node-api
         env:
           DATABASE_MIGRATION_URL: ${{ secrets.DATABASE_MIGRATION_URL }}

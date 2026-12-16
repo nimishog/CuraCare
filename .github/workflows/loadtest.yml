@@ -86,10 +86,12 @@ jobs:
             [ "${{ inputs.action }}" = deploy ] || { echo "::error::No '$NEON_BRANCH' branch: run the workflow with action=deploy first"; exit 1; }
             neon branches create --name "$NEON_BRANCH" >/dev/null
           fi
+          # connect_timeout: a branch that scaled to zero can take several seconds to wake.
           owner=$(neon connection-string "$NEON_BRANCH" --role-name "$NEON_OWNER_ROLE" --database-name "$NEON_DATABASE")
+          owner=$(node -e 'const u = new URL(process.argv[1]); u.searchParams.set("connect_timeout", "30"); console.log(u.toString())' "$owner")
           pooled=$(neon connection-string "$NEON_BRANCH" --role-name "$NEON_OWNER_ROLE" --database-name "$NEON_DATABASE" --pooled)
           # The API connects as the unprivileged app role through the pooler.
-          app=$(node -e 'const u = new URL(process.argv[1]); u.username = "curacare_app"; u.password = process.argv[2]; console.log(u.toString())' "$pooled" "$APP_DB_PASSWORD")
+          app=$(node -e 'const u = new URL(process.argv[1]); u.username = "curacare_app"; u.password = process.argv[2]; u.searchParams.set("connect_timeout", "30"); console.log(u.toString())' "$pooled" "$APP_DB_PASSWORD")
           echo "::add-mask::$owner"; echo "::add-mask::$pooled"; echo "::add-mask::$app"
           { echo "owner_url=$owner"; echo "app_url=$app"; } >> "$GITHUB_OUTPUT"
 
@@ -101,7 +103,8 @@ jobs:
         if: inputs.action == 'deploy'
         working-directory: apps/node-api
         run: |
-          npx prisma migrate deploy
+          # Retry: the first connection may wake the branch's compute from zero.
+          for i in 1 2 3; do npx prisma migrate deploy && break; [ "$i" = 3 ] && exit 1; sleep 10; done
           npm run db:setup-role
         env:
           DATABASE_MIGRATION_URL: ${{ steps.neon.outputs.owner_url }}
