@@ -109,6 +109,14 @@ Resources:
                 Effect: Allow
                 Action: cloudformation:DescribeStacks
                 Resource: '*'
+              - Sid: LogGroupsCleanup # the load-test workflow's destroy step
+                Effect: Allow
+                Action: logs:DescribeLogGroups
+                Resource: '*'
+              - Sid: LogGroupsDelete
+                Effect: Allow
+                Action: logs:DeleteLogGroup
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${StackPrefix}-*
 
 Outputs:
   RoleArn:
