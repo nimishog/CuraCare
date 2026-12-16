@@ -93,7 +93,7 @@ Resources:
                 Resource: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${StackPrefix}-*
               - Sid: WebSocketApi
                 Effect: Allow
-                Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE]
+                Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE, apigateway:TagResource, apigateway:UntagResource]
                 Resource:
                   - !Sub arn:aws:apigateway:${AWS::Region}::/apis
                   - !Sub arn:aws:apigateway:${AWS::Region}::/apis/*
@@ -102,6 +102,14 @@ Resources:
                 Effect: Allow
                 Action: [scheduler:CreateScheduleGroup, scheduler:DeleteScheduleGroup, scheduler:GetScheduleGroup, scheduler:TagResource, scheduler:ListTagsForResource]
                 Resource: !Sub arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule-group/${StackPrefix}-*
+              - Sid: SchedulesInGroup # deleting a schedule group deletes its schedules
+                Effect: Allow
+                Action: [scheduler:DeleteSchedule, scheduler:GetSchedule]
+                Resource: !Sub arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${StackPrefix}-*/*
+              - Sid: ScheduleList
+                Effect: Allow
+                Action: scheduler:ListSchedules
+                Resource: '*'
               - Sid: FunctionRoles
                 Effect: Allow
                 Action:
