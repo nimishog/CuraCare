@@ -105,7 +105,7 @@ jobs:
           npm run db:setup-role
         env:
           DATABASE_MIGRATION_URL: ${{ steps.neon.outputs.owner_url }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: inputs.action == 'deploy'
         with: { python-version: '${{ env.PYTHON_VERSION }}' }
       - uses: aws-actions/setup-sam@v2

@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '${{ env.NODE_VERSION }}' }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: '${{ env.PYTHON_VERSION }}' }
       - name: Trivy (package-lock.json and other manifests)
         # Gate: fixable HIGH/CRITICAL. Accepted risks, with reasons, are in .trivyignore.
