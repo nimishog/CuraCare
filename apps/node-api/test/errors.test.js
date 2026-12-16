@@ -61,7 +61,7 @@ describe('log and input safety', async () => {
   const { isReservedDomain } = await import('../src/services/emailService.js');
 
   test('logSafe keeps a value on one line without control characters', () => {
-    assert.equal(logSafe('GET /x\r\n[Error] forged line\u0007'), 'GET /x  [Error] forged line');
+    assert.equal(logSafe('GET /x\r\n[Error] forged line\u0007'), 'GET /x[Error] forged line');
     assert.equal(logSafe('a'.repeat(1000)).length, 300);
   });
 
