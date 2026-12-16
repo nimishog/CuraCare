@@ -1,7 +1,7 @@
 // Demo data for local development and screenshots. Idempotent.
 // Usage: npm run seed:demo   (needs `npm run seed` first)
 //
-//   Admin     demo.admin@example.com    / Demo@1234   (admin portal)
+//   Admin     demo.admin@example.com    / Demo@1234   (admin portal; skipped with SEED_DEMO_ADMIN=false)
 //   Hospital  demo.hospital@example.com / Demo@1234   (hospital panel, CuraCare City Hospital)
 //   Doctor    demo.doctor@example.com   / Demo@1234   (provider portal, General Medicine)
 //   Doctor    demo.gastro@example.com   / Demo@1234   (provider portal, Gastroenterology)
@@ -107,7 +107,11 @@ async function main() {
     (await prisma.department.findMany({ where: { name: { in: ['General Medicine', 'Gastroenterology'] } } })).map((d) => [d.name, d]),
   );
 
-  await ensureUser({ email: 'demo.admin@example.com', role: 'ADMIN', prefix: 'A' });
+  // Never in production: a platform admin with a published password. Create real
+  // admins with `npm run create-admin` instead.
+  if (process.env.SEED_DEMO_ADMIN !== 'false') {
+    await ensureUser({ email: 'demo.admin@example.com', role: 'ADMIN', prefix: 'A' });
+  }
   await ensureUser({ email: 'demo.hospital@example.com', role: 'HOSPITAL_ADMIN', prefix: 'H', profile: { fullName: 'Meera Kapoor', hospitalId: hospital.id } });
 
   const doctors = {};
