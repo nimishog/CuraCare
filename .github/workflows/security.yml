@@ -115,7 +115,7 @@ jobs:
           # -I: warnings are reported, not failures (passive scan, report only)
           docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable \
             zap-baseline.py -t http://localhost:8080 -I -r zap-portal.html -w zap-portal.md || true
-          [ -f zap/zap-portal.md ] && cat zap/zap-portal.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -f zap/zap-portal.md ]; then cat zap/zap-portal.md >> "$GITHUB_STEP_SUMMARY"; else echo "ZAP produced no report this run (see the log above)" >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: zap-portal-report, path: zap/, retention-days: 30 }

@@ -136,7 +136,7 @@ jobs:
           mkdir -p zap && chmod 777 zap
           docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable \
             zap-baseline.py -t http://localhost:5000/api/catalog/hospitals -I -r zap-api.html -w zap-api.md || true
-          [ -f zap/zap-api.md ] && cat zap/zap-api.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -f zap/zap-api.md ]; then cat zap/zap-api.md >> "$GITHUB_STEP_SUMMARY"; else echo "ZAP produced no report this run (see the log above)" >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
