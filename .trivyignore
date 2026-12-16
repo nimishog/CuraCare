@@ -1,2 +1,9 @@
 # Vulnerabilities reviewed and accepted, each with a reason (Trivy reads the IDs).
 # Keep this list short: prefer upgrading.
+
+# effect 3.20.0, ReDoS in Schema.TemplateLiteral (fixed in 3.22.1).
+# Only the Prisma CLI uses it (@prisma/config pins effect 3.20.0 exactly, and npm
+# overrides don't replace that pin), to load our own prisma.config.js at build and
+# migration time. Not in the Lambda bundle or the API runtime image (checked:
+# .aws-build/node-api contains no effect). Remove once Prisma ships effect >= 3.22.1.
+CVE-2026-121707
