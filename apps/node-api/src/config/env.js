@@ -85,12 +85,6 @@ const env = {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
     },
-    emailjs: {
-      serviceId: process.env.EMAILJS_SERVICE_ID,
-      templateId: process.env.EMAILJS_TEMPLATE_ID,
-      publicKey: process.env.EMAILJS_PUBLIC_KEY,
-      privateKey: process.env.EMAILJS_PRIVATE_KEY,
-    },
   },
 
   emergency: {
@@ -115,7 +109,7 @@ if (!env.ai.internalApiKey) {
 const missing = required.filter(([, value]) => !value).map(([name]) => name);
 if (missing.length) {
   // eslint-disable-next-line no-console
-  console.error(`[env] Missing required variables: ${missing.join(', ')}. Check backend/.env`);
+  console.error(`[env] Missing required variables: ${missing.join(', ')}. Check apps/node-api/.env`);
   process.exit(1);
 }
 

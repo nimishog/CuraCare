@@ -5,7 +5,7 @@ const TOP_K = 6;
 const toVector = (values) => `[${values.map((v) => Number(v).toFixed(7)).join(',')}]`;
 
 /** Plain-text rendering of a medical record, used for embedding and as RAG context. */
-export function recordText(r) {
+function recordText(r) {
   const meds = Array.isArray(r.prescription)
     ? r.prescription.map((p) => [p.medicine, p.dosage, p.timing].filter(Boolean).join(' ')).join('; ')
     : '';

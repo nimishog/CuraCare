@@ -1,7 +1,6 @@
 import { api } from './api.js';
 export { api, ApiError, API_URL } from './api.js';
 export { signInWithToken, signInWithPassword, signOut, friendlyAuthError, useSession } from './auth.js';
-export { getToken, onTokenChange } from './session.js';
 export { useRealtime } from './realtime.js';
 
 export const LANGUAGES = [

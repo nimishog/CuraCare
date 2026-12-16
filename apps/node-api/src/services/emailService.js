@@ -9,7 +9,7 @@ export const testOutbox = [];
 const outboxFile = process.env.EMAIL_OUTBOX_FILE;
 const captureEmails = process.env.NODE_ENV === 'test' || Boolean(outboxFile);
 
-const { smtp, emailjs } = env.email;
+const { smtp } = env.email;
 
 // Gmail: SMTP_HOST=smtp.gmail.com, SMTP_PORT=465, SMTP_SECURE=true,
 // SMTP_USER=<your gmail>, SMTP_PASS=<16-character App Password>.
@@ -26,8 +26,6 @@ const transporter = smtp.host && smtp.user && smtp.pass
       socketTimeout: 15_000,
     })
   : null;
-
-const emailjsConfigured = Boolean(emailjs.serviceId && emailjs.templateId && emailjs.publicKey);
 
 // Domains that can never receive mail (RFC 2606/6761). Checked by string
 // operations rather than a regex, which could backtrack on crafted input.
@@ -49,7 +47,6 @@ const PURPOSE_TEXT = {
 export function emailTransportName() {
   if (captureEmails) return 'test outbox';
   if (transporter) return `smtp (${smtp.host})`;
-  if (emailjsConfigured) return 'emailjs';
   return env.isProduction ? 'none' : 'console (dev)';
 }
 
@@ -63,21 +60,6 @@ function otpHtml(code, action) {
     <tr><td style="font-size:13px;color:#9ca3af;line-height:1.6">The code expires in ${env.otp.expiresInMinutes} minutes.
       If you didn't request it, you can ignore this email. CuraCare staff will never ask you for this code.</td></tr>
   </table></td></tr></table></body></html>`;
-}
-
-async function sendViaEmailJS(to, code) {
-  const response = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      service_id: emailjs.serviceId,
-      template_id: emailjs.templateId,
-      user_id: emailjs.publicKey,
-      accessToken: emailjs.privateKey || undefined,
-      template_params: { email: to, passcode: code },
-    }),
-  });
-  if (!response.ok) throw new Error(`EmailJS responded ${response.status}: ${await response.text()}`);
 }
 
 export async function sendOtpEmail(to, code, purpose) {
@@ -107,11 +89,6 @@ export async function sendOtpEmail(to, code, purpose) {
       text: `Use ${code} to ${action}. The code expires in ${env.otp.expiresInMinutes} minutes.\n\nIf you didn't request this, ignore this email.`,
       html: otpHtml(code, action),
     });
-    return;
-  }
-
-  if (emailjsConfigured) {
-    await sendViaEmailJS(to, code);
     return;
   }
 

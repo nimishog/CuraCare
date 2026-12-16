@@ -1,16 +1,12 @@
 # Dependencies
 node_modules/
-/.pnp
-.pnp.js
 
-# Testing / Coverage
-/coverage
-
-# Production / Build
+# Builds
 build/
 dist/
+.turbo/
 
-# Environment variables
+# Environment variables (each app's .env.example is committed instead)
 .env
 .env.local
 .env.development.local
@@ -18,16 +14,14 @@ dist/
 .env.production.local
 
 # Logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
 logs
 *.log
 
-# OS / Editor specific
+# OS / editors
 .DS_Store
 .vscode/
 .idea/
+
 # Python
 __pycache__/
 *.py[cod]
@@ -35,29 +29,27 @@ __pycache__/
 .venv/
 venv/
 
-ui-debug.log
+# Test output: coverage, Playwright, Lighthouse, ZAP
+coverage/
+.coverage
+coverage.xml
+playwright-report/
+test-results/
+lighthouse-report/
+.lighthouseci/
+zap/
 
 # Lambda build output / local SAM config
 .aws-build/
 .aws-sam/
 infra/samconfig.toml
-.turbo/
 
 # Local stack runtime (pids, logs)
 .dev/
 
-# Playwright output
-playwright-report/
-test-results/
-
-# Repo-local tools (docker compose binary)
+# Repo-local tools (e.g. Chromium libraries for local Playwright runs)
 .tools/
 
 # k6 load tests: session tokens of load-test accounts, results
 loadtest/.data/
 loadtest/results/
-
-# Test coverage output
-coverage/
-.coverage
-coverage.xml

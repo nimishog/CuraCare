@@ -34,7 +34,7 @@ export async function loadUser(where) {
 }
 
 /** Resolves a session token to { user, sessionId }, or null. */
-export async function resolveSession(token) {
+async function resolveSession(token) {
   const session = await findSession(token);
   if (!session) return null;
   const user = toRequestUser(session.user);
