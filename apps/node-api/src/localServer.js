@@ -6,11 +6,13 @@ import { WebSocketServer } from 'ws';
 
 import env from './config/env.js';
 import { createApp } from './app.js';
+import { assertRlsEnforced } from './config/prisma.js';
 import { setLocalSender } from './services/realtime.js';
 import { onConnect, onDisconnect, onMessage } from './services/wsHandlers.js';
 
 /** Starts the server; resolves to { port, close() }. Use port 0 for a random free port. */
 export async function startLocalServer({ port = env.port } = {}) {
+  await assertRlsEnforced();
   const httpServer = createServer(createApp());
 
   const sockets = new Map();

@@ -15,6 +15,7 @@ import {
   walkInBody,
 } from '../schemas/doctorSchema.js';
 import { authLimiter } from '../middleware/rateLimit.js';
+import { aiQuota } from '../middleware/aiQuota.js';
 import * as provider from '../controllers/providerController.js';
 
 const router = express.Router();
@@ -37,7 +38,7 @@ router.get('/patients', validate({ query: patientSearchQuery }), provider.search
 router.post('/patients/walk-in', authLimiter, validate({ body: walkInBody }), provider.verifyWalkIn);
 router.get('/patients/:id', validate({ params: idParams }), provider.getPatient);
 router.post('/patients/:id/records', validate({ params: idParams, body: recordBody }), provider.createRecord);
-router.post('/patients/:id/ask', validate({ params: idParams, body: chatBody }), provider.askAboutPatient);
+router.post('/patients/:id/ask', validate({ params: idParams, body: chatBody }), aiQuota, provider.askAboutPatient);
 
 router.post('/alerts/:alertId/acknowledge', validate({ params: alertParams, body: acknowledgeBody }), provider.acknowledgeEmergency);
 

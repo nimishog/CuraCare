@@ -9,7 +9,52 @@
 | `realtime.js` | Open WebSockets, sign-in time on the socket, **emergency alert delivery time** to doctors | 10,000 sockets, 30 emergencies/min | none (English keyword path) |
 | `checkin.js` | The full AI check-in (start, answer the AI's questions) | 30 check-ins/min for 5 min | **yes**: about 120 Gemini calls/min |
 
-## 1. Seed test accounts
+## On AWS: the load-test stack (recommended)
+
+`.github/workflows/loadtest.yml` (Actions → **Load test stack** → Run workflow) runs the tests on a **separate copy** of the backend, so production and real patients are never touched:
+
+- **Database:** a Neon branch `loadtest`, a copy-on-write copy of your database. It's free on Neon's free plan (up to 10 branches).
+- **Backend:** a SAM stack `curacare-loadtest` (`Stage=loadtest`) with its own Lambdas, WebSocket API and escalation schedules. It uses **`UseStubAi=true`**, so the stub AI replaces Gemini: no AI cost, and the results measure CuraCare rather than Google's rate limits. Rate limits are raised **on this stack only**.
+- **Load generator:** k6 runs on the GitHub runner, which is free for a public repository (4 vCPUs, 16 GB of RAM). The token file is created on the runner and deleted afterwards. Only aggregate results are published, because artifacts of a public repository can be downloaded by anyone.
+
+### One-time setup
+
+1. **Production deploy prerequisites.** Do the AWS deploy role and the `production` environment as in the main README (`AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`).
+2. **In the `production` environment:**
+   - secret `NEON_API_KEY` (Neon → Account settings → API keys);
+   - secret `APP_DB_PASSWORD` (`openssl rand -hex 24`), the same one production uses;
+   - variable `NEON_PROJECT_ID` (Neon → Project settings);
+   - optionally `NEON_DATABASE` (default `neondb`) and `NEON_OWNER_ROLE` (default `neondb_owner`).
+3. **AWS Service Quotas → Lambda → Concurrent executions.** New accounts can start at 10. Request at least 500 for the 2,000 req/s test; the request is free but can take a day.
+4. **AWS Budgets.** Create a $10 monthly budget with an email alert. The first two budgets are free.
+
+### Run
+
+| Step | Inputs | What it does |
+|---|---|---|
+| 1 | action **deploy** | Neon branch + migrations + app role + `sam deploy` (~5 min). Prints the API and WebSocket URLs. |
+| 2 | action **test**, script **smoke.js** | Seeds 10,000 patients and 50 doctors, runs the smoke test, removes them. |
+| 3 | **test**, **read-load.js**, options `-e USERS=2000 -e HOLD=3m` | A small run first (400 req/s). |
+| 4 | **test**, **read-load.js** | The headline test: 10,000 users × 1 request / 5 s = 2,000 req/s, 10 min hold. |
+| 5 | **test**, **read-load.js**, `-e PROFILE=spike` | 10% → 100% in 30 s: cold starts and Neon waking from zero. |
+| 6 | **test**, **read-load.js**, `-e PROFILE=stress` | 25% steps to 150%: where does it break, and what breaks first? |
+| 7 | **test**, **realtime.js** | 10,000 WebSockets + emergencies: socket sign-in time and alert delivery. |
+| 8 | **test**, **checkin.js**, `-e CHECKINS_PER_MIN=600` | The full check-in path (against the stub AI). |
+| 9 | action **destroy** | Deletes the stack, its log groups and the Neon branch. |
+
+Each run puts a results table on the run page and keeps `summary.json` as an artifact for 30 days. While the stack exists and nobody is testing it, it costs nothing: everything scales to zero.
+
+**Reading latency from a GitHub runner.** GitHub's runners are in the US, so every request includes a round trip of about 200 ms to `ap-south-1`. For **server-side** latency, use the Lambda *Duration* metric in CloudWatch, which has p50/p95/p99 statistics; that's the number to put on a resume. For clean client-side numbers, run the same k6 commands from a small EC2 instance in the same region instead ("Manual runs" below). A `c7i.xlarge` costs about $0.18/hour on demand and less as a Spot instance.
+
+**Approximate cost of the whole series** (steps 2–8, about 3 million requests):
+- Lambda and API Gateway: a few dollars at most, much of it within the free tier;
+- CloudWatch logs: cents;
+- Neon: free-plan compute hours (the branch's compute may hit the plan's maximum size, which is itself a finding);
+- the GitHub runner: free.
+
+## Manual runs (any API, including production)
+
+### 1. Seed test accounts
 
 The tests use their own data, which is kept apart from real patients:
 
@@ -30,7 +75,7 @@ DATABASE_URL='postgresql://…-pooler…/neondb?sslmode=require' npm run loadtes
 
 While the test data exists, the load-test hospital shows up in the public hospital list, so seed shortly before testing and clean up right after.
 
-## 2. Prepare production
+### 2. Prepare production
 
 1. **Raise the per-IP rate limit.** The API allows 300 requests per minute per client IP, counted separately in each Lambda instance, and the test sends thousands per second from a few IPs. Set the GitHub variable `API_RATE_LIMIT_PER_MINUTE` (for example `1000000`) and redeploy, or pass `ApiRateLimitPerMinute=1000000` to `sam deploy`. **Set it back to 300 afterwards.**
 2. **Check the AWS Lambda concurrency quota.** Open Service Quotas → AWS Lambda → *Concurrent executions*. New accounts can start far below 1,000. Concurrency needed ≈ requests per second × response time in seconds, for example 2,000 × 0.15 s ≈ 300.
@@ -39,7 +84,7 @@ While the test data exists, the load-test hospital shows up in the public hospit
 
 Load-testing your own AWS resources needs no permission from AWS. Simulated DDoS attacks are a different matter and are not what these tests do.
 
-## 3. Run
+### 3. Run
 
 ```bash
 API=https://<ApiUrl from the stack outputs>     # no trailing slash
@@ -70,7 +115,7 @@ Every setting is an environment variable (`-e NAME=value`), and each script list
 
 To stream results to Grafana, use `--out experimental-prometheus-rw` or k6 Cloud.
 
-## 4. Clean up
+### 4. Clean up
 
 ```bash
 cd apps/node-api

@@ -2,10 +2,10 @@
 // policies, the unprivileged app role, and catalog seed data.
 // Usage: npm run test:db [-- --reset]
 import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { setupAppRoleAt } from './setupAppRole.js';
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const target = new URL(process.env.DATABASE_MIGRATION_URL);
@@ -28,8 +28,5 @@ console.log(`${exists ? 'Using' : 'Created'} database ${dbName}`);
 
 execSync('npx prisma migrate deploy', { cwd: appDir, stdio: 'inherit', env: process.env });
 
-const db = new pg.Client({ connectionString: target.toString().replace(/\?schema=public$/, '') });
-await db.connect();
-await db.query(readFileSync(join(appDir, 'scripts', 'setup-app-role.sql'), 'utf8'));
-await db.end();
+await setupAppRoleAt(target.toString());
 console.log('App role ready (RLS enforced for curacare_app).');

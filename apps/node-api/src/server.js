@@ -1,15 +1,16 @@
 // Local development entry point (npm run dev / stack:up).
 import env from './config/env.js';
-import { basePrisma, systemPrisma } from './config/prisma.js';
+import { assertRlsEnforced, basePrisma, systemPrisma } from './config/prisma.js';
 import { startLocalServer } from './localServer.js';
 import { startLocalEscalationLoop, stopLocalEscalationLoop } from './services/escalationService.js';
 import { emailTransportName } from './services/emailService.js';
 
 async function main() {
   try {
+    await assertRlsEnforced();
     await systemPrisma.wsConnection.deleteMany({}); // stale rows from a previous run
   } catch (err) {
-    console.error('[Startup] Cannot reach PostgreSQL:', err.message);
+    console.error(err.message.startsWith('[RLS]') ? err.message : `[Startup] Cannot reach PostgreSQL: ${err.message}`);
     process.exit(1);
   }
 

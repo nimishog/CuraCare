@@ -16,7 +16,7 @@
     "postinstall": "prisma generate",
     "embed-records": "node scripts/embedRecords.js",
     "test-email": "node scripts/testEmail.js",
-    "db:setup-role": "psql \"${DATABASE_MIGRATION_URL%%\\?*}\" -v ON_ERROR_STOP=1 -f scripts/setup-app-role.sql",
+    "db:setup-role": "node scripts/setupAppRole.js",
     "build:lambda": "node scripts/buildLambda.js",
     "seed:demo": "node scripts/seedDemo.js",
     "loadtest:seed": "node scripts/loadtestSeed.js",

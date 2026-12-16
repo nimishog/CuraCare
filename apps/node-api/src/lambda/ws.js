@@ -2,6 +2,9 @@
 import env from '../config/env.js';
 import { onConnect, onDisconnect, onMessage } from '../services/wsHandlers.js';
 import { sendToConnection } from '../services/realtime.js';
+import { assertRlsEnforced } from '../config/prisma.js';
+
+await assertRlsEnforced(); // see lambda/http.js
 
 export async function handler(event) {
   const { routeKey, connectionId, domainName, stage } = event.requestContext;

@@ -40,6 +40,13 @@ jobs:
         working-directory: apps/node-api
         env:
           DATABASE_MIGRATION_URL: ${{ secrets.DATABASE_MIGRATION_URL }}
+      # The unprivileged role the API connects as (DATABASE_URL). Idempotent.
+      # The API refuses to start as a role that can bypass row-level security.
+      - name: App database role
+        run: npm run db:setup-role --workspace @curacare/node-api
+        env:
+          DATABASE_MIGRATION_URL: ${{ secrets.DATABASE_MIGRATION_URL }}
+          APP_DB_PASSWORD: ${{ secrets.APP_DB_PASSWORD }}
 
   backend:
     name: Backend (AWS Lambda)

@@ -40,3 +40,18 @@ describe('error handler', () => {
     }
   });
 });
+
+describe('row-level security guard', async () => {
+  const { assertRlsEnforced, rlsBypassProblem } = await import('../src/config/prisma.js');
+
+  test('superusers and BYPASSRLS roles are refused, ordinary roles pass', () => {
+    assert.match(rlsBypassProblem({ user: 'postgres', rolsuper: true, rolbypassrls: true }), /superuser/);
+    assert.match(rlsBypassProblem({ user: 'neondb_owner', rolsuper: false, rolbypassrls: true }), /BYPASSRLS/);
+    assert.equal(rlsBypassProblem({ user: 'curacare_app', rolsuper: false, rolbypassrls: false }), null);
+    assert.ok(rlsBypassProblem(undefined));
+  });
+
+  test('the test connection enforces RLS', async () => {
+    await assertRlsEnforced();
+  });
+});

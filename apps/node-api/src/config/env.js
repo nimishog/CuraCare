@@ -59,6 +59,11 @@ const env = {
     timeout: int(process.env.AI_TIMEOUT, 60000),
     // Shared secret sent as X-Internal-API-Key; must match the AI service.
     internalApiKey: process.env.AI_INTERNAL_API_KEY || '',
+    // AI-backed requests (intake answers, record questions) per user per UTC day,
+    // and for the whole platform: a cost brake that holds across Lambda instances.
+    dailyLimitPatient: int(process.env.AI_DAILY_LIMIT_PATIENT, 100),
+    dailyLimitDoctor: int(process.env.AI_DAILY_LIMIT_DOCTOR, 300),
+    dailyLimitTotal: int(process.env.AI_DAILY_LIMIT_TOTAL, 5000),
   },
 
   otp: {

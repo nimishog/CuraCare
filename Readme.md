@@ -198,11 +198,15 @@ admin **System** page shows `console (dev)`.
 
 1. Create a Neon project in the same region as your Lambdas (e.g. `aws-ap-south-1`).
 2. Run `CREATE EXTENSION vector;` (the migration also does this).
-3. Use the **direct** URL as `DATABASE_MIGRATION_URL` and run `npx prisma migrate deploy` from `apps/node-api`.
-4. Use the **pooled** URL (`-pooler`) as the Lambda `DatabaseUrl`.
+3. Use the **direct** URL (owner role) as `DATABASE_MIGRATION_URL` and run `npx prisma migrate deploy` from `apps/node-api`.
+4. Create the app role: `DATABASE_MIGRATION_URL=… APP_DB_PASSWORD=<long random> npm run db:setup-role`
+   (the deploy workflow repeats this after every migration).
+5. Use the **pooled** URL (`-pooler`) **with the app role**, `postgresql://curacare_app:<APP_DB_PASSWORD>@<pooler host>/neondb?sslmode=require`,
+   as `DATABASE_URL` / the Lambda `DatabaseUrl`.
 
-The app can connect as the Neon owner role, because `FORCE ROW LEVEL SECURITY`
-applies to it as well.
+Don't connect the API as the owner role. Postgres skips row-level security for
+superusers and roles with `BYPASSRLS`, so the API checks its role at startup
+and **refuses to start** if row-level security wouldn't apply.
 
 ### 2. Backend: AWS Lambda (SAM)
 
@@ -231,7 +235,7 @@ Then put the four Vercel URLs in the SAM `FrontendUrls` parameter (CORS) and red
 
 | Suite | What it covers | Command |
 |---|---|---|
-| API (96 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
+| API (102 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
 | AI service (31 tests) | Schemas, emergency keywords, question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
 | Browser (25 tests) | Landing page (desktop and mobile), passwordless sign-in, provider queue, patient search and walk-in verification, assistant Retry and backoff, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
 | Live AI (16 tests) | The real Gemini/Groq APIs (costs tokens) | `cd apps/ai-service && .venv/bin/python -m pytest -m live` |
@@ -306,7 +310,7 @@ One-time setup:
 
 | Secrets | Variables |
 |---|---|
-| `DATABASE_URL` (Neon pooled), `DATABASE_MIGRATION_URL` (Neon direct) | `AWS_DEPLOY_ROLE_ARN` (output of step 1), `AWS_REGION`, `STACK_NAME` |
+| `DATABASE_URL` (Neon pooled, as `curacare_app`), `DATABASE_MIGRATION_URL` (Neon direct, owner), `APP_DB_PASSWORD` | `AWS_DEPLOY_ROLE_ARN` (output of step 1), `AWS_REGION`, `STACK_NAME` |
 | `GEMINI_API_KEY`, `GROQ_API_KEY`, `INTERNAL_API_KEY` (random, `openssl rand -hex 32`) | `FRONTEND_URLS` (the 4 portal URLs, comma-separated), `CITIZEN_URL`, `PROVIDER_URL`, `ADMIN_URL`, `HOSPITAL_URL` |
 | `SMTP_USER`, `SMTP_PASS` (Gmail App Password) | |
 | `VERCEL_TOKEN` | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_CITIZEN`, `VERCEL_PROJECT_ID_PROVIDER`, `VERCEL_PROJECT_ID_ADMIN`, `VERCEL_PROJECT_ID_HOSPITAL` |
@@ -320,4 +324,5 @@ Git integration instead, leave it unset.
 - Never set `DOCTOR_AUTO_APPROVE=true` or `EMAIL_OUTBOX_FILE` in production; the API refuses to start if you do.
 - Passwords are hashed with scrypt; session tokens are random 256-bit values, stored only as SHA-256 hashes and only readable by the API's internal (`system`) database context.
 - The AI service requires the shared `INTERNAL_API_KEY`, and browsers never call it.
+- AI-backed requests are capped per user per UTC day (`AI_DAILY_LIMIT_PATIENT` 100, `AI_DAILY_LIMIT_DOCTOR` 300) and for the whole platform (`AI_DAILY_LIMIT_TOTAL`, SAM `AiDailyLimitTotal`, default 5,000). The counters live in Postgres, so they hold across Lambda instances. Also set an AWS Budgets alert.
 - In production, new doctors stay inactive until an admin approves them in the admin portal.

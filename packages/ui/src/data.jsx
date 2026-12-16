@@ -146,11 +146,18 @@ function MiniMarkdown({ text }) {
 /**
  * RAG chat panel. ask(message, history) -> { answer, sources }
  */
+// A wait the server asks for that is too long to count down (e.g. a daily AI
+// limit that resets at midnight): show its message instead of offering Retry.
+const LONG_WAIT_SECONDS = 300;
+const isLongWait = (err) => (err?.retryAfter ?? 0) > LONG_WAIT_SECONDS;
+
 // Errors worth retrying: network down, rate limited, or the server/AI busy.
-const isTransient = (err) => !err?.status || err.status === 429 || err.status === 408 || err.status >= 500;
+const isTransient = (err) =>
+  !isLongWait(err) && (!err?.status || err.status === 429 || err.status === 408 || err.status >= 500);
 
 function chatErrorText(err) {
   if (!err?.status) return "I couldn't reach the server. Check your connection.";
+  if (isLongWait(err)) return err.message || 'The assistant is unavailable for now. Please try again later.';
   if (err.status === 429) return "You've asked a lot in a short time.";
   if (err.status >= 500) return "The assistant couldn't answer just now.";
   return err.message || "The assistant couldn't answer that.";

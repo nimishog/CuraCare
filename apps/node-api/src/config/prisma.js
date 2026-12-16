@@ -69,3 +69,31 @@ export function contextFor(user) {
     doctorId: user.doctorProfileId ?? null,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Row-level security is the patient-isolation guarantee, but Postgres skips it
+// entirely for superusers and roles with BYPASSRLS. Such a connection would
+// silently expose every patient to every user, so the API refuses to start.
+
+/** Why this database role would bypass RLS, or null if it is safe. */
+export function rlsBypassProblem(role) {
+  if (!role) return 'Cannot read the database role';
+  if (role.rolsuper || role.rolbypassrls) {
+    return `The database user "${role.user}" is ${role.rolsuper ? 'a superuser' : 'allowed to bypass row-level security (BYPASSRLS)'}, `
+      + 'so patient data would not be isolated. Connect as an unprivileged role: run `npm run db:setup-role` '
+      + '(apps/node-api) and use that role in DATABASE_URL.';
+  }
+  return null;
+}
+
+let rlsCheck;
+/** Resolves if the connection enforces RLS; rejects otherwise. Checked once per process. */
+export function assertRlsEnforced() {
+  rlsCheck ??= basePrisma.$queryRaw`
+    SELECT current_user AS "user", rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`
+    .then(([role]) => {
+      const problem = rlsBypassProblem(role);
+      if (problem) throw new Error(`[RLS] ${problem}`);
+    });
+  return rlsCheck;
+}

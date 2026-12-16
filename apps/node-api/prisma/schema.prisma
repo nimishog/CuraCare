@@ -355,6 +355,16 @@ model RegistrationTicket {
   createdAt DateTime @default(now())
 }
 
+// Daily AI request counters ("user:<id>" per user, "total" for the platform),
+// enforced by src/middleware/aiQuota.js.
+model AiUsage {
+  key   String
+  day   DateTime @db.Date
+  count Int      @default(0)
+
+  @@id([key, day])
+}
+
 // Live WebSocket connections (API Gateway WebSocket API or the local dev server)
 // and the rooms each one is subscribed to.
 model WsConnection {

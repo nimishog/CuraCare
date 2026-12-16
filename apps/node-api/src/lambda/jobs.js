@@ -2,6 +2,9 @@
 //   { type: 'escalate', alertId }  one-off schedule created when an emergency is raised
 //   { type: 'sweep' }              optional safety net: escalate anything overdue
 import { escalateAlert, sweepStaleAlerts } from '../services/escalationService.js';
+import { assertRlsEnforced } from '../config/prisma.js';
+
+await assertRlsEnforced(); // see lambda/http.js
 
 export async function handler(event) {
   if (event?.type === 'escalate' && event.alertId) {

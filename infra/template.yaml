@@ -43,6 +43,23 @@ Parameters:
     Description: >
       Requests per minute per client IP for /api, counted per Lambda instance.
       Raise temporarily for a load test from a few machines (see loadtest/README.md).
+  AiDailyLimitTotal:
+    Type: Number
+    Default: 5000
+    Description: >
+      AI-backed requests per UTC day for the whole platform (a cost brake; per-user
+      limits are AI_DAILY_LIMIT_PATIENT / _DOCTOR, default 100 / 300).
+  UseStubAi:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: >
+      'true' replaces the Gemini/Groq AI service with a deterministic stub (load-test
+      stack: no AI cost, measures CuraCare itself). Never for real users.
+
+Conditions:
+  StubAi: !Equals [!Ref UseStubAi, 'true']
+  RealAi: !Not [!Condition StubAi]
 
 Globals:
   Function:
@@ -57,6 +74,7 @@ Resources:
   # ---------------------------------------------------------------- AI service
   AiFunction:
     Type: AWS::Serverless::Function
+    Condition: RealAi
     Properties:
       FunctionName: !Sub curacare-ai-${Stage}
       CodeUri: ../.aws-build/ai-service
@@ -70,6 +88,22 @@ Resources:
         Variables:
           GEMINI_API_KEY: !Ref GeminiApiKey
           GROQ_API_KEY: !Ref GroqApiKey
+          INTERNAL_API_KEY: !Ref InternalApiKey
+
+  # Load-test stack only: same contract as the AI service, no model calls.
+  StubAiFunction:
+    Type: AWS::Serverless::Function
+    Condition: StubAi
+    Properties:
+      FunctionName: !Sub curacare-ai-stub-${Stage}
+      CodeUri: ../.aws-build/node-api
+      Handler: src/lambda/stubAi.handler
+      Runtime: nodejs22.x
+      MemorySize: 256
+      FunctionUrlConfig:
+        AuthType: NONE # protected by X-Internal-API-Key
+      Environment:
+        Variables:
           INTERNAL_API_KEY: !Ref InternalApiKey
 
   # ---------------------------------------------------------------- Node API
@@ -96,7 +130,8 @@ Resources:
           DB_POOL_MAX: '1'
           FRONTEND_URL: !Join [',', !Ref FrontendUrls]
           RATE_LIMIT_API: !Ref ApiRateLimitPerMinute
-          AI_SERVICE_URL: !GetAtt AiFunctionUrl.FunctionUrl
+          AI_SERVICE_URL: !If [StubAi, !GetAtt StubAiFunctionUrl.FunctionUrl, !GetAtt AiFunctionUrl.FunctionUrl]
+          AI_DAILY_LIMIT_TOTAL: !Ref AiDailyLimitTotal
           AI_INTERNAL_API_KEY: !Ref InternalApiKey
           SMTP_HOST: smtp.gmail.com
           SMTP_PORT: '465'
@@ -248,4 +283,4 @@ Outputs:
     Value: !Sub wss://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Stage}
   AiServiceUrl:
     Description: Internal AI service URL (called by the API only)
-    Value: !GetAtt AiFunctionUrl.FunctionUrl
+    Value: !If [StubAi, !GetAtt StubAiFunctionUrl.FunctionUrl, !GetAtt AiFunctionUrl.FunctionUrl]

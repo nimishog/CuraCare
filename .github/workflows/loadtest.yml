@@ -1,0 +1,205 @@
+name: Load test stack
+
+# A throwaway copy of the backend for k6 load tests, kept apart from production:
+#   deploy   Neon branch "loadtest" (a copy-on-write copy of the database), migrations,
+#            and the SAM stack "curacare-loadtest" with the stub AI (no AI cost),
+#            raised rate limits and its own Lambda functions.
+#   test     seeds load-test accounts on the branch, runs a k6 script from this
+#            runner (free for a public repository), publishes aggregate results,
+#            and removes the accounts again.
+#   destroy  deletes the stack, its logs and the Neon branch.
+# Needs, in the `production` environment: the AWS deploy role (as for Deploy),
+# secrets NEON_API_KEY and APP_DB_PASSWORD, variable NEON_PROJECT_ID, and optionally
+# NEON_DATABASE (default neondb) and NEON_OWNER_ROLE (default neondb_owner).
+# See loadtest/README.md for the runbook.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        options: [deploy, test, destroy]
+        default: deploy
+      script:
+        description: k6 script (test)
+        type: choice
+        options: [smoke.js, read-load.js, realtime.js, checkin.js]
+        default: smoke.js
+      k6_options:
+        description: 'Extra k6 options (test), e.g. -e PROFILE=stress  or  -e USERS=2000 -e HOLD=5m'
+        type: string
+        default: ''
+      patients:
+        description: Load-test patients to seed (test)
+        type: string
+        default: '10000'
+
+concurrency:
+  group: loadtest-stack
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for AWS
+
+env:
+  NODE_VERSION: 22
+  PYTHON_VERSION: '3.13'
+  STACK_NAME: curacare-loadtest
+  NEON_BRANCH: loadtest
+
+jobs:
+  loadtest:
+    name: ${{ inputs.action }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 120
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+      NEON_DATABASE: ${{ vars.NEON_DATABASE || 'neondb' }}
+      NEON_OWNER_ROLE: ${{ vars.NEON_OWNER_ROLE || 'neondb_owner' }}
+      APP_DB_PASSWORD: ${{ secrets.APP_DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Check configuration
+        run: |
+          for v in NEON_API_KEY NEON_PROJECT_ID APP_DB_PASSWORD; do
+            [ -n "${!v}" ] || { echo "::error::$v is not set in the production environment"; exit 1; }
+          done
+
+      # ------------------------------------------------------------ database branch
+      - name: Neon branch
+        id: neon
+        if: inputs.action != 'destroy'
+        run: |
+          neon() { npx -y neonctl@2 --api-key "$NEON_API_KEY" --project-id "$NEON_PROJECT_ID" "$@"; }
+          if ! neon branches get "$NEON_BRANCH" >/dev/null 2>&1; then
+            [ "${{ inputs.action }}" = deploy ] || { echo "::error::No '$NEON_BRANCH' branch: run the workflow with action=deploy first"; exit 1; }
+            neon branches create --name "$NEON_BRANCH" >/dev/null
+          fi
+          owner=$(neon connection-string "$NEON_BRANCH" --role-name "$NEON_OWNER_ROLE" --database-name "$NEON_DATABASE")
+          pooled=$(neon connection-string "$NEON_BRANCH" --role-name "$NEON_OWNER_ROLE" --database-name "$NEON_DATABASE" --pooled)
+          # The API connects as the unprivileged app role through the pooler.
+          app=$(node -e 'const u = new URL(process.argv[1]); u.username = "curacare_app"; u.password = process.argv[2]; console.log(u.toString())' "$pooled" "$APP_DB_PASSWORD")
+          echo "::add-mask::$owner"; echo "::add-mask::$pooled"; echo "::add-mask::$app"
+          { echo "owner_url=$owner"; echo "app_url=$app"; } >> "$GITHUB_OUTPUT"
+
+      - run: npm ci
+        if: inputs.action != 'destroy'
+
+      # ------------------------------------------------------------ deploy
+      - name: Migrations and app role
+        if: inputs.action == 'deploy'
+        working-directory: apps/node-api
+        run: |
+          npx prisma migrate deploy
+          npm run db:setup-role
+        env:
+          DATABASE_MIGRATION_URL: ${{ steps.neon.outputs.owner_url }}
+      - uses: actions/setup-python@v5
+        if: inputs.action == 'deploy'
+        with: { python-version: '${{ env.PYTHON_VERSION }}' }
+      - uses: aws-actions/setup-sam@v2
+        if: inputs.action != 'test'
+        with: { use-installer: true }
+      - name: sam deploy (stub AI, raised limits)
+        if: inputs.action == 'deploy'
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.app_url }}
+        run: |
+          npm run build:lambda
+          sam deploy \
+            --template-file infra/template.yaml \
+            --stack-name "$STACK_NAME" \
+            --region "$AWS_REGION" \
+            --resolve-s3 \
+            --capabilities CAPABILITY_IAM \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides \
+              "Stage=loadtest" \
+              "UseStubAi=true" \
+              "DatabaseUrl=$DATABASE_URL" \
+              "GeminiApiKey=unused" \
+              "GroqApiKey=unused" \
+              "InternalApiKey=$(openssl rand -hex 32)" \
+              "SmtpUser=none" \
+              "SmtpPass=none" \
+              "FrontendUrls=http://localhost:5180" \
+              "ApiRateLimitPerMinute=100000000" \
+              "AiDailyLimitTotal=100000000"
+
+      # ------------------------------------------------------------ stack URLs
+      - name: Stack outputs
+        id: stack
+        if: inputs.action != 'destroy'
+        run: |
+          out() { aws cloudformation describe-stacks --stack-name "$STACK_NAME" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          api=$(out ApiUrl | sed 's#/$##'); ws=$(out WebSocketUrl)
+          { echo "api_url=$api"; echo "ws_url=$ws"; } >> "$GITHUB_OUTPUT"
+          { echo "### Load-test stack"; echo; echo "- API: $api"; echo "- WebSocket: $ws"; echo "- Region: $AWS_REGION"; } >> "$GITHUB_STEP_SUMMARY"
+          curl -fsS "$api/health"
+
+      # ------------------------------------------------------------ test
+      - uses: grafana/setup-k6-action@v1
+        if: inputs.action == 'test'
+      - name: Seed load-test accounts
+        if: inputs.action == 'test'
+        working-directory: apps/node-api
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.app_url }}
+        run: |
+          npm run loadtest:cleanup -- --yes
+          npm run loadtest:seed -- --yes --patients "${{ inputs.patients }}" --hours 3
+      - name: k6 run ${{ inputs.script }}
+        if: inputs.action == 'test'
+        env:
+          BASE_URL: ${{ steps.stack.outputs.api_url }}
+          WS_URL: ${{ steps.stack.outputs.ws_url }}
+          K6_OPTIONS: ${{ inputs.k6_options }}
+        run: |
+          mkdir -p loadtest/results
+          # shellcheck disable=SC2086 # K6_OPTIONS is a list of options
+          k6 run -e BASE_URL="$BASE_URL" -e WS_URL="$WS_URL" $K6_OPTIONS \
+            --summary-export loadtest/results/summary.json "loadtest/${{ inputs.script }}"
+      - name: Results
+        if: always() && inputs.action == 'test' && hashFiles('loadtest/results/summary.json') != ''
+        env:
+          K6_OPTIONS: ${{ inputs.k6_options }}
+        run: |
+          node loadtest/tools/summary-to-markdown.mjs loadtest/results/summary.json \
+            "${{ inputs.script }} ${K6_OPTIONS} (from a GitHub runner to $AWS_REGION)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove load-test accounts and tokens
+        if: always() && inputs.action == 'test'
+        working-directory: apps/node-api
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.app_url }}
+        run: npm run loadtest:cleanup -- --yes
+      # Aggregate metrics only. Never upload loadtest/.data: in a public
+      # repository, workflow artifacts can be downloaded by anyone.
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.action == 'test' && hashFiles('loadtest/results/summary.json') != ''
+        with:
+          name: k6-${{ inputs.script }}-${{ github.run_id }}
+          path: loadtest/results/summary.json
+          retention-days: 30
+
+      # ------------------------------------------------------------ destroy
+      - name: Delete the stack, its logs and the Neon branch
+        if: inputs.action == 'destroy'
+        run: |
+          sam delete --stack-name "$STACK_NAME" --region "$AWS_REGION" --no-prompts || true
+          for g in $(aws logs describe-log-groups --log-group-name-prefix /aws/lambda/curacare- --query 'logGroups[].logGroupName' --output text); do
+            case "$g" in *-loadtest) aws logs delete-log-group --log-group-name "$g" ;; esac
+          done
+          npx -y neonctl@2 --api-key "$NEON_API_KEY" --project-id "$NEON_PROJECT_ID" branches delete "$NEON_BRANCH" || true
+          echo "Load-test stack, logs and Neon branch deleted." >> "$GITHUB_STEP_SUMMARY"

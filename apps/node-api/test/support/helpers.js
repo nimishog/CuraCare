@@ -36,7 +36,7 @@ export async function startTestApi() {
         body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
       });
       const json = await res.json().catch(() => ({}));
-      return { status: res.status, json, data: json.data };
+      return { status: res.status, json, data: json.data, headers: res.headers };
     },
 
     /** Latest OTP code sent to `email` (captured by the test outbox). */
