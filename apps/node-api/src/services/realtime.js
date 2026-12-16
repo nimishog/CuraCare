@@ -1,5 +1,6 @@
 import env from '../config/env.js';
 import { systemPrisma as db } from '../config/prisma.js';
+import { logSafe } from '../utils/logSafe.js';
 
 // Real-time fan-out over WebSockets.
 //
@@ -56,7 +57,7 @@ export async function emitToRoom(room, event, data) {
       connections.map((c) => sendToConnection(c.connectionId, { type: 'event', event, data })),
     );
   } catch (err) {
-    console.error(`[Realtime] emit ${event} to ${room} failed:`, err.message);
+    console.error('[Realtime] emit %s to %s failed: %s', logSafe(event), logSafe(room), logSafe(err.message));
   }
 }
 

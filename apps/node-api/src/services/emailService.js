@@ -1,6 +1,7 @@
 import { appendFileSync } from 'node:fs';
 import nodemailer from 'nodemailer';
 import env from '../config/env.js';
+import { logSafe } from '../utils/logSafe.js';
 
 // Test-only outbox: OTP emails are recorded instead of sent, so automated
 // tests can read the code. Refused in production (see config/env.js).
@@ -28,8 +29,16 @@ const transporter = smtp.host && smtp.user && smtp.pass
 
 const emailjsConfigured = Boolean(emailjs.serviceId && emailjs.templateId && emailjs.publicKey);
 
-const RESERVED_DOMAIN = /@(?:[^@]+\.)?(?:example\.(?:com|net|org)|[^@]+\.(?:test|invalid|localhost|example))$/i;
-const isReservedDomain = (address) => RESERVED_DOMAIN.test(address);
+// Domains that can never receive mail (RFC 2606/6761). Checked by string
+// operations rather than a regex, which could backtrack on crafted input.
+const RESERVED_DOMAINS = ['example.com', 'example.net', 'example.org'];
+const RESERVED_TLDS = ['test', 'invalid', 'localhost', 'example'];
+export function isReservedDomain(address) {
+  const text = String(address).toLowerCase();
+  const domain = text.slice(text.lastIndexOf('@') + 1);
+  if (RESERVED_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`))) return true;
+  return domain.includes('.') && RESERVED_TLDS.includes(domain.slice(domain.lastIndexOf('.') + 1));
+}
 
 const PURPOSE_TEXT = {
   REGISTER_DOCTOR: 'complete your CuraCare provider registration',
@@ -77,6 +86,7 @@ export async function sendOtpEmail(to, code, purpose) {
   if (captureEmails) {
     const message = { to, code, purpose, sentAt: new Date().toISOString() };
     testOutbox.push(message);
+    // Test-only (refused in production by config/env.js): lets browser tests read codes.
     if (outboxFile) appendFileSync(outboxFile, `${JSON.stringify(message)}\n`);
     return;
   }
@@ -85,7 +95,7 @@ export async function sendOtpEmail(to, code, purpose) {
   // (RFC 2606/6761). Outside production, log their codes instead of sending,
   // which would only bounce and waste the Gmail quota.
   if (!env.isProduction && isReservedDomain(to)) {
-    console.log(`[OTP][dev] ${new Date().toISOString()} ${purpose} code for ${to}: ${code}  (reserved test domain, not emailed)`);
+    console.log('[OTP][dev] %s %s code for %s: %s  (reserved test domain, not emailed)', new Date().toISOString(), logSafe(purpose), logSafe(to), code);
     return;
   }
 
@@ -108,7 +118,7 @@ export async function sendOtpEmail(to, code, purpose) {
   if (env.isProduction) {
     throw new Error('No email transport configured (set SMTP_* variables)');
   }
-  console.log(`[OTP][dev] ${new Date().toISOString()} ${purpose} code for ${to}: ${code}  (configure SMTP_* in .env to send real emails)`);
+  console.log('[OTP][dev] %s %s code for %s: %s  (configure SMTP_* in .env to send real emails)', new Date().toISOString(), logSafe(purpose), logSafe(to), code);
 }
 
 export async function verifyEmailTransport() {

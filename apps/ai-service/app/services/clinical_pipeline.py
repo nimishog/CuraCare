@@ -1,5 +1,7 @@
 import logging
 
+from app.core.logsafe import clean
+
 from app.schemas.common import EmergencyResult, QuestionResponse, QuestionType
 from app.schemas.intake import IntakeProcessRequest, IntakeProcessResponse, StructuredIntakeOutput
 from app.services.clinical_engine import clinical_engine
@@ -12,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 class ClinicalPipeline:
     async def process_intake(self, request: IntakeProcessRequest) -> IntakeProcessResponse:
-        logger.info(f"Processing intake for session {request.session_id}, question {request.question_count}")
+        logger.info("Processing intake for session %s, question %s", clean(request.session_id), clean(request.question_count))
 
         # 1. Translate the latest answer to English for the clinical record
         english_text = await translation_service.translate_to_english(
@@ -22,7 +24,7 @@ class ClinicalPipeline:
         # 2. Deterministic red-flag keywords: stop immediately, no LLM call needed
         emergency = clinical_engine.evaluate_emergency(english_text)
         if emergency.is_emergency:
-            logger.warning(f"Emergency keywords for session {request.session_id}: {emergency.flagged_reason}")
+            logger.warning("Emergency keywords for session %s: %s", clean(request.session_id), clean(emergency.flagged_reason))
             base = request.previous_structured_data
             return IntakeProcessResponse(
                 session_id=request.session_id,
@@ -57,7 +59,7 @@ class ClinicalPipeline:
         try:
             structured = StructuredIntakeOutput(**(result.get("structured_data") or {}))
         except Exception as e:
-            logger.error(f"Structured data validation failed for session {request.session_id}: {e}")
+            logger.error("Structured data validation failed for session %s: %s", clean(request.session_id), clean(e))
             structured = request.previous_structured_data or StructuredIntakeOutput(
                 symptoms=[],
                 chief_complaint="Automatic structuring failed - manual review needed",
@@ -69,7 +71,7 @@ class ClinicalPipeline:
         model_emergency = result.get("emergency") or {}
         if model_emergency.get("is_emergency"):
             reason = model_emergency.get("reason") or "Possible emergency identified by AI triage"
-            logger.warning(f"AI-flagged emergency for session {request.session_id}: {reason}")
+            logger.warning("AI-flagged emergency for session %s: %s", clean(request.session_id), clean(reason))
             return IntakeProcessResponse(
                 session_id=request.session_id,
                 structured_data=structured,

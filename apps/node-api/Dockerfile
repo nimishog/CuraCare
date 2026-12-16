@@ -30,6 +30,11 @@ RUN BUNDLE_TARGET=server BUNDLE_OUT=/bundle node scripts/buildLambda.js
 
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production PORT=5000
+# Security fixes for the OS packages, and no package managers in the final
+# image: the API runs `node` only (npm/corepack bring their own vulnerable deps).
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 WORKDIR /app
 COPY --from=bundle /bundle .
 USER node

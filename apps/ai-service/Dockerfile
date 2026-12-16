@@ -4,7 +4,11 @@ FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 COPY requirements-lambda.txt .
-RUN pip install -r requirements-lambda.txt "uvicorn[standard]>=0.32"
+# OS security fixes; then the dependencies, then remove pip/setuptools: they are
+# not needed at runtime and carry their own vendored libraries (urllib3, msgpack).
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+  && pip install -r requirements-lambda.txt "uvicorn[standard]>=0.32" \
+  && pip uninstall -y pip setuptools wheel
 COPY app app
 RUN useradd --system --uid 10001 app
 USER app

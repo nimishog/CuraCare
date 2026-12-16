@@ -31,6 +31,8 @@ RUN cd apps/${APP} && npx vite build
 
 FROM nginx:1.27-alpine AS runtime
 ARG APP=citizen-web
+# Security fixes for the Alpine packages (e.g. OpenSSL, brotli) since the base image was built.
+RUN apk upgrade --no-cache
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/${APP}/dist /usr/share/nginx/html
 EXPOSE 80

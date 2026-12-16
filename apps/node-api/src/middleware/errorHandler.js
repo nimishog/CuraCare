@@ -1,4 +1,5 @@
 import { ZodError } from 'zod';
+import { logSafe } from '../utils/logSafe.js';
 
 // Maps known Prisma error codes to HTTP responses.
 const PRISMA_ERRORS = {
@@ -22,7 +23,7 @@ function errorHandler(err, req, res, next) {
   // P2028: no database connection became free in time (overload). Tell the
   // client to retry shortly instead of reporting a server bug.
   if (err?.code === 'P2028') {
-    console.warn(`[Overload] ${req.method} ${req.originalUrl}: no database connection available (request ${req.id})`);
+    console.warn('[Overload] %s %s: no database connection available (request %s)', logSafe(req.method), logSafe(req.originalUrl), logSafe(req.id));
     res.setHeader('Retry-After', '2');
     return res.status(503).json({ success: false, message: 'The service is busy. Please try again in a moment.' });
   }
@@ -39,7 +40,7 @@ function errorHandler(err, req, res, next) {
 
   const status = Number.isInteger(err?.status) && err.status >= 400 ? err.status : 500;
   if (status >= 500) {
-    console.error(`[Error] ${req.method} ${req.originalUrl} (request ${req.id}):`, err);
+    console.error('[Error] %s %s (request %s):', logSafe(req.method), logSafe(req.originalUrl), logSafe(req.id), err);
   }
 
   const body = {

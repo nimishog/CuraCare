@@ -55,3 +55,25 @@ describe('row-level security guard', async () => {
     await assertRlsEnforced();
   });
 });
+
+describe('log and input safety', async () => {
+  const { logSafe } = await import('../src/utils/logSafe.js');
+  const { isReservedDomain } = await import('../src/services/emailService.js');
+
+  test('logSafe keeps a value on one line without control characters', () => {
+    assert.equal(logSafe('GET /x\r\n[Error] forged line\u0007'), 'GET /x  [Error] forged line');
+    assert.equal(logSafe('a'.repeat(1000)).length, 300);
+  });
+
+  test('reserved test domains are recognised without a backtracking regex', () => {
+    for (const ok of ['demo@example.com', 'a@mail.example.org', 'lt-1@loadtest.invalid', 'x@host.test', 'y@box.localhost']) {
+      assert.equal(isReservedDomain(ok), true, ok);
+    }
+    for (const real of ['someone@gmail.com', 'a@example.co', 'b@test', 'c@notexample.com']) {
+      assert.equal(isReservedDomain(real), false, real);
+    }
+    const started = Date.now();
+    isReservedDomain(`a@${'x.'.repeat(50000)}!`); // pathological for the old regex
+    assert.ok(Date.now() - started < 100, 'linear time');
+  });
+});

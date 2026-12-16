@@ -1,5 +1,7 @@
 import logging
 
+from app.core.logsafe import clean
+
 from fastapi import APIRouter, HTTPException
 
 from app.schemas.intake import IntakeProcessRequest, IntakeProcessResponse, IntakeRequest, IntakeResponse
@@ -28,7 +30,7 @@ async def process_intake(payload: IntakeProcessRequest):
     except HTTPException:
         raise
     except Exception:
-        logger.exception(f"Intake processing failed for session {payload.session_id}")
+        logger.exception("Intake processing failed for session %s", clean(payload.session_id))
         raise HTTPException(status_code=502, detail="Intake processing failed")
 
 
