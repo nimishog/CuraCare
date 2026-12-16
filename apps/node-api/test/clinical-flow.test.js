@@ -82,7 +82,8 @@ describe('intake questionnaire', () => {
 
   test('only the assigned doctor can open the session', async () => {
     const other = doctor === docA ? docB : docA;
-    assert.equal((await t.api(`/api/provider/sessions/${session.id}`, { token: other.token })).status, 403);
+    // Row-level security hides it entirely: the other doctor can't tell it exists.
+    assert.equal((await t.api(`/api/provider/sessions/${session.id}`, { token: other.token })).status, 404);
     const r = await t.api(`/api/provider/sessions/${session.id}`, { token: doctor.token });
     assert.equal(r.status, 200);
     assert.ok(r.data.session.structuredAiData.chief_complaint);
@@ -105,7 +106,11 @@ describe('intake questionnaire', () => {
 });
 
 describe('records and RAG', () => {
-  test('a doctor can search patients and log a visit', async () => {
+  test('a doctor adds a walk-in patient, then finds them and logs a visit', async () => {
+    const walkIn = await t.api('/api/provider/patients/walk-in', {
+      method: 'POST', token: docB.token, body: { patientId: patient.user.P_ID, dateOfBirth: '1990-05-17' },
+    });
+    assert.equal(walkIn.status, 200, JSON.stringify(walkIn.json));
     const search = await t.api(`/api/provider/patients?q=${patient.user.P_ID}`, { token: docB.token });
     assert.equal(search.data.patients.length, 1);
     const id = search.data.patients[0].id;

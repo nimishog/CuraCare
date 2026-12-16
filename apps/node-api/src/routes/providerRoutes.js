@@ -12,7 +12,9 @@ import {
   patientSearchQuery,
   recordBody,
   chatBody,
+  walkInBody,
 } from '../schemas/doctorSchema.js';
+import { authLimiter } from '../middleware/rateLimit.js';
 import * as provider from '../controllers/providerController.js';
 
 const router = express.Router();
@@ -31,6 +33,8 @@ router.post('/sessions/:id/verify', validate({ params: idParams, body: verifyBod
 
 // Patients: search, history, structured visits, AI summary of history
 router.get('/patients', validate({ query: patientSearchQuery }), provider.searchPatients);
+// Before /patients/:id. Rate-limited: it checks a date of birth.
+router.post('/patients/walk-in', authLimiter, validate({ body: walkInBody }), provider.verifyWalkIn);
 router.get('/patients/:id', validate({ params: idParams }), provider.getPatient);
 router.post('/patients/:id/records', validate({ params: idParams, body: recordBody }), provider.createRecord);
 router.post('/patients/:id/ask', validate({ params: idParams, body: chatBody }), provider.askAboutPatient);

@@ -129,19 +129,27 @@ async function main() {
   await insert('authSession', sessions);
   console.log(`  accounts and ${sessions.length} sessions`);
 
-  // Medical history (no embeddings: the RAG assistant is not part of the read test)
+  // Medical history (no embeddings: the RAG assistant is not part of the read test).
+  // Writing a record makes the patient one of that doctor's patients (a database
+  // trigger adds the DoctorPatient row); the k6 doctors open only their own.
   const records = [];
+  const related = doctorProfiles.map(() => []);
+  const visibleToFirst = new Set(); // everything doctors[0] may see, to pick a stranger for the smoke test
   patientProfiles.forEach((p, i) => {
     for (let r = 0; r < RECORDS_PER_PATIENT; r++) {
       const [diagnosis, treatment, prescription] = pick(DIAGNOSES, i + r);
+      const d = (i + r) % doctorProfiles.length;
+      if (related[d].length < 200) related[d].push({ id: p.id, name: p.fullName });
+      if (d === 0) visibleToFirst.add(p.id);
       records.push({
-        patientId: p.id, doctorId: pick(doctorProfiles, i + r).id, hospitalId: hospital.id,
+        patientId: p.id, doctorId: doctorProfiles[d].id, hospitalId: hospital.id,
         diagnosis, treatment, prescription, notes: 'Synthetic load-test record',
         visitDate: new Date(Date.now() - (30 + ((i * 7 + r * 90) % 700)) * 86_400_000),
       });
     }
   });
   await insert('medicalRecord', records);
+  out.doctors.forEach((d, i) => { d.patients = related[i]; });
   console.log(`  ${records.length} medical records`);
 
   // Review queues: completed intakes assigned to each doctor, plus an unassigned pool
@@ -157,6 +165,8 @@ async function main() {
   const queue = [];
   doctorProfiles.forEach((d, di) => { for (let q = 0; q < QUEUE_PER_DOCTOR; q++) queue.push(intake(di * QUEUE_PER_DOCTOR + q, d.id)); });
   for (let u = 0; u < UNASSIGNED; u++) queue.push(intake(PATIENTS - 1 - u, null));
+  queue.filter((s) => s.doctorId === doctorProfiles[0].id || s.doctorId === null).forEach((s) => visibleToFirst.add(s.patientId));
+  out.doctors[0].stranger = patientProfiles.find((p) => !visibleToFirst.has(p.id))?.id ?? null;
   await insert('intakeSession', queue);
   console.log(`  ${queue.length} intake sessions in review queues`);
 

@@ -67,57 +67,59 @@ model AuthSession {
 }
 
 model DoctorProfile {
-  id             String   @id @default(uuid())
-  userId         String   @unique
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  doctorId       String   @unique // Human-readable ID
+  id             String    @id @default(uuid())
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  doctorId       String    @unique // Human-readable ID
   fullName       String
-  email          String   @unique
+  email          String    @unique
   specialization String
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
   deletedAt      DateTime?
 
-  hospitals      HospitalDoctor[]
-  departments    DoctorDepartment[]
-  records        MedicalRecord[]
-  sessions       IntakeSession[]
-  alerts         EmergencyAlert[]
+  hospitals   HospitalDoctor[]
+  departments DoctorDepartment[]
+  records     MedicalRecord[]
+  sessions    IntakeSession[]
+  alerts      EmergencyAlert[]
+  patients    DoctorPatient[]
 
   @@index([doctorId])
   @@index([email])
 }
 
 model PatientProfile {
-  id           String   @id @default(uuid())
-  userId       String   @unique
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  patientId    String   @unique // Human-readable ID
-  fullName     String
-  email        String   @unique
-  dateOfBirth  DateTime
-  bloodType    String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  deletedAt    DateTime?
+  id          String    @id @default(uuid())
+  userId      String    @unique
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  patientId   String    @unique // Human-readable ID
+  fullName    String
+  email       String    @unique
+  dateOfBirth DateTime
+  bloodType   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
 
-  records      MedicalRecord[]
-  sessions     IntakeSession[]
-  hospitals    PatientHospital[]
+  records   MedicalRecord[]
+  sessions  IntakeSession[]
+  hospitals PatientHospital[]
+  doctors   DoctorPatient[]
 
   @@index([patientId])
   @@index([email])
 }
 
 model Hospital {
-  id          String   @id @default(uuid())
-  name        String
-  address     String
-  city        String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  deletedAt   DateTime?
+  id        String    @id @default(uuid())
+  name      String
+  address   String
+  city      String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
 
   doctors     HospitalDoctor[]
   departments HospitalDepartment[]
@@ -130,27 +132,27 @@ model Hospital {
 }
 
 model Department {
-  id          String   @id @default(uuid())
-  name        String   @unique
+  id          String    @id @default(uuid())
+  name        String    @unique
   description String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
 
-  hospitals   HospitalDepartment[]
-  doctors     DoctorDepartment[]
-  sessions    IntakeSession[]
+  hospitals HospitalDepartment[]
+  doctors   DoctorDepartment[]
+  sessions  IntakeSession[]
 
   @@index([name])
 }
 
 model HospitalDoctor {
-  id          String   @id @default(uuid())
-  hospitalId  String
-  hospital    Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
-  doctorId    String
-  doctor      DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
-  createdAt   DateTime @default(now())
+  id         String        @id @default(uuid())
+  hospitalId String
+  hospital   Hospital      @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  doctorId   String
+  doctor     DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  createdAt  DateTime      @default(now())
 
   @@unique([hospitalId, doctorId])
   @@index([hospitalId])
@@ -171,12 +173,12 @@ model HospitalDepartment {
 }
 
 model DoctorDepartment {
-  id           String     @id @default(uuid())
+  id           String        @id @default(uuid())
   doctorId     String
   doctor       DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
   departmentId String
-  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
-  createdAt    DateTime   @default(now())
+  department   Department    @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  createdAt    DateTime      @default(now())
 
   @@unique([doctorId, departmentId])
   @@index([doctorId])
@@ -184,27 +186,43 @@ model DoctorDepartment {
 }
 
 model PatientHospital {
-  id          String   @id @default(uuid())
-  patientId   String
-  patient     PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  hospitalId  String
-  hospital    Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
-  createdAt   DateTime @default(now())
+  id         String         @id @default(uuid())
+  patientId  String
+  patient    PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospitalId String
+  hospital   Hospital       @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  createdAt  DateTime       @default(now())
 
   @@unique([patientId, hospitalId])
   @@index([patientId])
   @@index([hospitalId])
 }
 
+// Care relationship: the doctor may see this patient's records. Created by
+// database triggers (a check-in assigned to the doctor, a visit record they
+// write) or by the API (verified walk-in, emergency response). See migration
+// 20261216120000_doctor_patient_access for the row-level-security rules.
+model DoctorPatient {
+  doctorId  String
+  doctor    DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  patientId String
+  patient   PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  reason    String // session | record | walk_in | emergency
+  createdAt DateTime       @default(now())
+
+  @@id([doctorId, patientId])
+  @@index([patientId])
+}
+
 // A clinical visit: the junction between patient, doctor and hospital.
 // Created when a doctor logs a visit or closes an intake session.
 model MedicalRecord {
-  id           String    @id @default(uuid())
-  visitDate    DateTime  @default(now())
+  id           String                      @id @default(uuid())
+  visitDate    DateTime                    @default(now())
   diagnosis    String
-  treatment    String?   @db.Text
-  duration     Int       @default(0)
-  notes        String?   @db.Text
+  treatment    String?                     @db.Text
+  duration     Int                         @default(0)
+  notes        String?                     @db.Text
   prescription Json?
   // Gemini embedding of the record text for RAG (cosine similarity).
   // The HNSW index is created in raw SQL (migration 20261210180000): Prisma cannot
@@ -212,21 +230,21 @@ model MedicalRecord {
   // `prisma migrate diff/dev` generates.
   embedding    Unsupported("vector(768)")?
   embeddedAt   DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt    DateTime                    @default(now())
+  updatedAt    DateTime                    @updatedAt
   deletedAt    DateTime?
 
-  patientId    String
-  patient      PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patientId String
+  patient   PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
 
-  doctorId     String
-  doctor       DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  doctorId String
+  doctor   DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
 
-  hospitalId   String?
-  hospital     Hospital? @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+  hospitalId String?
+  hospital   Hospital? @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
 
-  sessionId    String?        @unique
-  session      IntakeSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  sessionId String?        @unique
+  session   IntakeSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
   @@index([patientId, visitDate])
   @@index([doctorId])
@@ -234,27 +252,27 @@ model MedicalRecord {
 }
 
 model IntakeSession {
-  id                String         @id @default(uuid())
-  patientId         String
-  patient           PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  doctorId          String?
-  doctor            DoctorProfile? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
-  hospitalId        String?
-  hospital          Hospital?      @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
-  departmentId      String?
-  department        Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  sourceLanguage    String         @default("en")
-  rawTranscript     String         @default("") @db.Text
-  structuredAiData  Json           @default("{}")
-  status            SessionStatus  @default(PENDING)
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
-  deletedAt         DateTime?
+  id               String         @id @default(uuid())
+  patientId        String
+  patient          PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId         String?
+  doctor           DoctorProfile? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  hospitalId       String?
+  hospital         Hospital?      @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+  departmentId     String?
+  department       Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  sourceLanguage   String         @default("en")
+  rawTranscript    String         @default("") @db.Text
+  structuredAiData Json           @default("{}")
+  status           SessionStatus  @default(PENDING)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  deletedAt        DateTime?
 
-  prescriptions     PrescriptionDocument[]
-  alerts            EmergencyAlert[]
-  questions         SessionQuestion[]
-  record            MedicalRecord?
+  prescriptions PrescriptionDocument[]
+  alerts        EmergencyAlert[]
+  questions     SessionQuestion[]
+  record        MedicalRecord?
 
   @@index([patientId])
   @@index([doctorId])
@@ -275,20 +293,20 @@ model PrescriptionDocument {
 }
 
 model EmergencyAlert {
-  id             String        @id @default(uuid())
+  id             String         @id @default(uuid())
   sessionId      String
-  session        IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  session        IntakeSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   doctorId       String?
   doctor         DoctorProfile? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
   flaggedReason  String
-  resolved       Boolean       @default(false)
+  resolved       Boolean        @default(false)
   resolvedAt     DateTime?
-  resolvedBy     String?       // Doctor userId who resolved
+  resolvedBy     String? // Doctor userId who resolved
   actionTaken    String?
   acknowledgedAt DateTime?
   escalatedAt    DateTime?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
   deletedAt      DateTime?
 
   @@index([sessionId])

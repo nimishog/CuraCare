@@ -141,7 +141,7 @@ sequenceDiagram
 | Role (`app.role`) | Scope | Patient tables |
 |---|---|---|
 | `patient` | Own rows (`app.patient_id`) | Read/write own profile, sessions, records |
-| `doctor` | Clinical work | Read/write (finer rules in the API) |
+| `doctor` | Their patients (`app.doctor_id`) | Profiles and full history of patients in `DoctorPatient` (check-in assigned to them, visit they recorded, verified walk-in, emergency they responded to). Check-ins waiting in their hospital/department queue and emergencies at their hospital are visible, but not the patient's profile or history until they take the case. New visits only as themselves, for their patients. They cannot add `DoctorPatient` rows directly: only triggers and the `system` context do |
 | `hospital_admin` | One hospital (`app.hospital_id`) | **Read-only** sessions, alerts and visits of that hospital; no patient profiles. Assigning/closing emergencies goes through API actions that verify ownership via this view, then write in the `system` context |
 | `admin` | Platform | Read-only, aggregates only in the UI |
 | `system` | Internal jobs (auth, assignment, escalation, OTP) | Full |

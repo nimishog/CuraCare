@@ -26,7 +26,7 @@ DATABASE_URL='postgresql://…-pooler…/neondb?sslmode=require' npm run loadtes
 #   options: --patients 10000 --doctors 50 --hours 12
 ```
 
-**Treat the token file like a password.** The load-test doctors are real, active doctor accounts. In the current API, any active doctor can search and read every patient's records, not only the load-test patients (see "Known limits" below). So run the cleanup as soon as the test ends.
+**Treat the token file like a password.** It signs in as real, active accounts. A load-test doctor can see only load-test patients (doctors see only their own patients, enforced in Postgres), but run the cleanup as soon as the test ends anyway.
 
 While the test data exists, the load-test hospital shows up in the public hospital list, so seed shortly before testing and clean up right after.
 
@@ -113,6 +113,6 @@ Escalation schedules created for test emergencies fire 10 minutes later. Their a
 
 *Now:* one process tops out at about 400–450 req/s, limited by CPU in the single Node process rather than by database connections. About half the busy CPU goes to Prisma's query engine. On Lambda each instance handles one request at a time and AWS adds instances, so the remaining production limits are Lambda concurrency and Neon's compute.
 
-**Doctor access.** Any active doctor can search and read every patient (`/api/provider/patients`). This is why the token file is sensitive, and it's worth fixing before production use regardless.
+*Doctor-scoped row-level security (added later):* doctors' rules check `DoctorPatient` with inline `EXISTS` subqueries. Helper SQL functions would have run as a separate query for each row a scan touches, which took doctor search from 49 ms to 164 ms. Inline, search takes 15 ms. Keeping `PatientProfile`'s rule to one indexed lookup matters too: every request's session lookup joins that table, and Postgres plans every rule on it whatever the role (planning 0.87 ms with a nested check-in rule, 0.30 ms without). Steady runs afterwards: 400 req/s with no errors and a p95 of 22 ms; 500 req/s with no errors. Runs on this WSL laptop vary a lot (one 300 req/s run stalled for seconds), so compare medians of several runs.
 
 **Analytics.** Load-test patients and check-ins are counted in the admin analytics until the cleanup runs.

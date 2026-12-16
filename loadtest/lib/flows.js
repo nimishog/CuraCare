@@ -40,8 +40,9 @@ export function doctorRead() {
   return weighted([
     [40, () => get('/api/provider/sessions', d.token, 'doctor_queue')],
     [20, () => get('/api/provider/sessions?scope=unassigned', d.token, 'doctor_unassigned')],
-    [30, () => get(`/api/provider/patients/${randomItem(patients).id}`, d.token, 'doctor_patient')],
-    [10, () => get(`/api/provider/patients?q=${encodeURIComponent(`Load Patient ${1 + Math.floor(Math.random() * patients.length)}`)}`, d.token, 'doctor_search')],
+    // Doctors open and search only their own patients (others are a 404 by design).
+    [30, () => get(`/api/provider/patients/${randomItem(d.patients).id}`, d.token, 'doctor_patient')],
+    [10, () => get(`/api/provider/patients?q=${encodeURIComponent(randomItem(d.patients).name)}`, d.token, 'doctor_search')],
   ]);
 }
 

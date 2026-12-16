@@ -100,6 +100,13 @@ export async function acknowledgeAlert({ alertId, doctorProfileId, actionTaken }
       data: { doctorId: doctorProfileId },
     });
   }
+  // The responding doctor is treating the patient: they may see the history.
+  const { patientId } = await prisma.intakeSession.findUnique({ where: { id: alert.sessionId }, select: { patientId: true } });
+  await prisma.doctorPatient.upsert({
+    where: { doctorId_patientId: { doctorId: doctorProfileId, patientId } },
+    create: { doctorId: doctorProfileId, patientId, reason: 'emergency' },
+    update: {},
+  });
 
   const payload = { alertId, sessionId: alert.sessionId, acknowledgedBy: doctorProfileId, timestamp: now.toISOString() };
   await Promise.all([

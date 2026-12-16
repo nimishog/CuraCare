@@ -200,3 +200,15 @@ test.describe('assistant failures', () => {
     expect(calls).toBe(3);
   });
 });
+
+test.describe('doctor patient access', () => {
+  test('the patient list offers walk-in verification and rejects a wrong date of birth', async ({ page }) => {
+    await signInWithPassword(page, `${URLS.provider}/login`, DEMO.doctor);
+    await page.getByRole('button', { name: 'Patients', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'My patients' })).toBeVisible();
+    await page.getByLabel('Patient ID').fill('P_100001');
+    await page.getByLabel('Date of birth').fill('1900-01-01');
+    await page.getByRole('button', { name: 'Add patient' }).click();
+    await expect(page.getByText('No patient matches this patient ID and date of birth')).toBeVisible();
+  });
+});

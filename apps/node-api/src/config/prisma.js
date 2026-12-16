@@ -18,11 +18,12 @@ const setContextSql = (ctx) => basePrisma.$executeRaw`
   SELECT set_config('app.role', ${ctx.role}, true),
          set_config('app.user_id', ${ctx.userId ?? ''}, true),
          set_config('app.patient_id', ${ctx.patientId ?? ''}, true),
-         set_config('app.hospital_id', ${ctx.hospitalId ?? ''}, true)`;
+         set_config('app.hospital_id', ${ctx.hospitalId ?? ''}, true),
+         set_config('app.doctor_id', ${ctx.doctorId ?? ''}, true)`;
 
 /**
  * Returns a Prisma client whose every query runs in a transaction that first
- * sets the RLS context (app.role / app.user_id / app.patient_id).
+ * sets the RLS context (app.role / app.user_id / app.patient_id / app.hospital_id / app.doctor_id).
  * ctx.role: 'patient' | 'doctor' | 'admin' | 'system'
  */
 export function scopedPrisma(ctx) {
@@ -45,7 +46,8 @@ export function scopedPrisma(ctx) {
         SELECT set_config('app.role', ${ctx.role}, true),
                set_config('app.user_id', ${ctx.userId ?? ''}, true),
                set_config('app.patient_id', ${ctx.patientId ?? ''}, true),
-         set_config('app.hospital_id', ${ctx.hospitalId ?? ''}, true)`;
+               set_config('app.hospital_id', ${ctx.hospitalId ?? ''}, true),
+               set_config('app.doctor_id', ${ctx.doctorId ?? ''}, true)`;
       return fn(tx);
     }, options);
 
@@ -64,5 +66,6 @@ export function contextFor(user) {
     userId: user.id,
     patientId: user.patientProfileId ?? null,
     hospitalId: user.hospitalId ?? null,
+    doctorId: user.doctorProfileId ?? null,
   };
 }

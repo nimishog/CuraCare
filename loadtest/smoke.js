@@ -46,7 +46,8 @@ export default function () {
 
   group('doctor', () => {
     ok(get('/api/provider/sessions', d.token, 'doctor_queue'), 'doctor queue');
-    ok(get(`/api/provider/patients/${p.id}`, d.token, 'doctor_patient'), 'doctor patient');
+    ok(get(`/api/provider/patients/${d.patients[0].id}`, d.token, 'doctor_patient'), 'doctor opens their patient');
+    if (d.stranger) ok(get(`/api/provider/patients/${d.stranger}`, d.token, 'not_my_patient', 404), 'doctor cannot open a stranger', 404);
   });
 
   group('hospital admin', () => {
