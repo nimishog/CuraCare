@@ -74,9 +74,9 @@ Resources:
                 Effect: Allow
                 Action: cloudformation:*
                 Resource:
-                  - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${StackPrefix}-*/*
-                  - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/aws-sam-cli-managed-default/*
-                  - !Sub arn:aws:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31
+                  - !Sub arn:aws:cloudformation:*:${AWS::AccountId}:stack/${StackPrefix}-*/*
+                  - !Sub arn:aws:cloudformation:*:${AWS::AccountId}:stack/aws-sam-cli-managed-default/*
+                  - !Sub arn:aws:cloudformation:*:aws:transform/Serverless-2016-10-31
               - Sid: CloudFormationRead
                 Effect: Allow
                 Action: [cloudformation:ValidateTemplate, cloudformation:GetTemplateSummary, cloudformation:ListStacks]
@@ -90,22 +90,22 @@ Resources:
               - Sid: LambdaFunctions
                 Effect: Allow
                 Action: lambda:*
-                Resource: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${StackPrefix}-*
+                Resource: !Sub arn:aws:lambda:*:${AWS::AccountId}:function:${StackPrefix}-*
               - Sid: WebSocketApi
                 Effect: Allow
                 Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE, apigateway:TagResource, apigateway:UntagResource]
                 Resource:
-                  - !Sub arn:aws:apigateway:${AWS::Region}::/apis
-                  - !Sub arn:aws:apigateway:${AWS::Region}::/apis/*
-                  - !Sub arn:aws:apigateway:${AWS::Region}::/tags/*
+                  - !Sub arn:aws:apigateway:*::/apis
+                  - !Sub arn:aws:apigateway:*::/apis/*
+                  - !Sub arn:aws:apigateway:*::/tags/*
               - Sid: Scheduler
                 Effect: Allow
                 Action: [scheduler:CreateScheduleGroup, scheduler:DeleteScheduleGroup, scheduler:GetScheduleGroup, scheduler:TagResource, scheduler:ListTagsForResource]
-                Resource: !Sub arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule-group/${StackPrefix}-*
+                Resource: !Sub arn:aws:scheduler:*:${AWS::AccountId}:schedule-group/${StackPrefix}-*
               - Sid: SchedulesInGroup # deleting a schedule group deletes its schedules
                 Effect: Allow
                 Action: [scheduler:DeleteSchedule, scheduler:GetSchedule]
-                Resource: !Sub arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${StackPrefix}-*/*
+                Resource: !Sub arn:aws:scheduler:*:${AWS::AccountId}:schedule/${StackPrefix}-*/*
               - Sid: ScheduleList
                 Effect: Allow
                 Action: scheduler:ListSchedules
@@ -137,7 +137,7 @@ Resources:
               - Sid: LogGroupsDelete
                 Effect: Allow
                 Action: logs:DeleteLogGroup
-                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${StackPrefix}-*
+                Resource: !Sub arn:aws:logs:*:${AWS::AccountId}:log-group:/aws/lambda/${StackPrefix}-*
 
 Outputs:
   RoleArn:
