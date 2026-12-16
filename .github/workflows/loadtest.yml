@@ -63,7 +63,7 @@ jobs:
       NEON_OWNER_ROLE: ${{ vars.NEON_OWNER_ROLE || 'neondb_owner' }}
       APP_DB_PASSWORD: ${{ secrets.APP_DB_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - uses: aws-actions/configure-aws-credentials@v4
