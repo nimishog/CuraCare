@@ -19,8 +19,17 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1', 'postgres'];
 export async function setupAppRole(client, password) {
   const exists = (await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [APP_ROLE])).rowCount > 0;
   const pw = client.escapeLiteral(password);
-  const attrs = 'LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE';
-  await client.query(exists ? `ALTER ROLE ${APP_ROLE} WITH ${attrs} PASSWORD ${pw}` : `CREATE ROLE ${APP_ROLE} ${attrs} PASSWORD ${pw}`);
+  if (exists) {
+    // Only login and password: changing SUPERUSER/BYPASSRLS on an existing role
+    // needs a real superuser, which managed owners (e.g. Neon's) are not.
+    await client.query(`ALTER ROLE ${APP_ROLE} WITH LOGIN PASSWORD ${pw}`);
+  } else {
+    await client.query(`CREATE ROLE ${APP_ROLE} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD ${pw}`);
+  }
+  const { rows: [role] } = await client.query('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = $1', [APP_ROLE]);
+  if (role.rolsuper || role.rolbypassrls) {
+    throw new Error(`Role ${APP_ROLE} can bypass row-level security (superuser or BYPASSRLS); recreate it without those attributes.`);
+  }
   for (const sql of [
     `GRANT USAGE ON SCHEMA public TO ${APP_ROLE}`,
     `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${APP_ROLE}`,
