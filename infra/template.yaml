@@ -86,6 +86,7 @@ Resources:
         Cors:
           AllowOrigins: !Ref FrontendUrls
           AllowHeaders: [content-type, authorization, x-request-id]
+          ExposeHeaders: [retry-after, x-request-id]
           AllowMethods: ['*']
           MaxAge: 600
       Environment:

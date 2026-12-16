@@ -25,6 +25,8 @@ export function createApp() {
     cors({
       origin: env.frontendUrls,
       allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID'],
+      // Lets the portals read how long to wait after a 429/503.
+      exposedHeaders: ['Retry-After', 'X-Request-ID'],
       credentials: true,
     }),
   );

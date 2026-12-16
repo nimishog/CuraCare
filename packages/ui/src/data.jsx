@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, Send, Sparkles, User } from 'lucide-react';
+import { AlertTriangle, Bot, RotateCcw, Send, Sparkles, User } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { cn } from './cn.js';
 import { Badge } from './primitives.jsx';
@@ -146,32 +146,104 @@ function MiniMarkdown({ text }) {
 /**
  * RAG chat panel. ask(message, history) -> { answer, sources }
  */
+// Errors worth retrying: network down, rate limited, or the server/AI busy.
+const isTransient = (err) => !err?.status || err.status === 429 || err.status === 408 || err.status >= 500;
+
+function chatErrorText(err) {
+  if (!err?.status) return "I couldn't reach the server. Check your connection.";
+  if (err.status === 429) return "You've asked a lot in a short time.";
+  if (err.status >= 500) return "The assistant couldn't answer just now.";
+  return err.message || "The assistant couldn't answer that.";
+}
+
+// Wait before the next attempt after `failures` failures in a row:
+// the first retry is immediate, then 5 s, 10 s, 20 s, 40 s, capped at 60 s.
+// The server's Retry-After wins when it asks for longer.
+function chatBackoffSeconds(failures, retryAfter = 0) {
+  const backoff = failures <= 1 ? 0 : Math.min(60, 5 * 2 ** (failures - 2));
+  return Math.max(backoff, Math.min(retryAfter ?? 0, 120));
+}
+
+/**
+ * Chat with an AI assistant. `ask(message, history)` returns { answer, sources }.
+ * A failed answer offers Retry; repeated failures in a row make the chat wait
+ * a little longer each time before it can be used again.
+ */
 export function ChatPanel({ ask, suggestions = [], intro, placeholder = 'Ask a question…', className }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [failures, setFailures] = useState(0);
+  const [waitUntil, setWaitUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   const scroller = useRef(null);
+
+  const waitSeconds = Math.max(0, Math.ceil((waitUntil - now) / 1000));
+  const blocked = busy || waitSeconds > 0;
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' });
   }, [messages, busy]);
 
-  const send = async (text) => {
-    const message = (text ?? input).trim();
-    if (!message || busy) return;
-    const history = messages.map(({ role, content }) => ({ role, content }));
-    setMessages((m) => [...m, { role: 'user', content: message }]);
-    setInput('');
+  // Ticks the countdown while the chat is waiting after failures.
+  useEffect(() => {
+    if (waitUntil <= Date.now()) return undefined;
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= waitUntil) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [waitUntil]);
+
+  // History for the model: answered exchanges only (no failed questions or error text).
+  const historyOf = (list) => list.filter((m) => !m.error && !m.failed).map(({ role, content }) => ({ role, content }));
+
+  const run = async (message, history, userIndex) => {
     setBusy(true);
     try {
       const { answer, sources } = await ask(message, history);
-      setMessages((m) => [...m, { role: 'assistant', content: answer, sources }]);
+      setFailures(0);
+      setMessages((m) => [
+        ...m.map((x, i) => (i === userIndex ? { ...x, failed: false } : x)),
+        { role: 'assistant', content: answer, sources },
+      ]);
     } catch (err) {
-      setMessages((m) => [...m, { role: 'assistant', content: `Sorry, something went wrong: ${err.message}`, error: true }]);
+      const transient = isTransient(err);
+      const count = transient ? failures + 1 : failures;
+      const wait = transient ? chatBackoffSeconds(count, err?.retryAfter) : 0;
+      setFailures(count);
+      if (wait > 0) {
+        setNow(Date.now());
+        setWaitUntil(Date.now() + wait * 1000);
+      }
+      setMessages((m) => [
+        ...m.map((x, i) => (i === userIndex ? { ...x, failed: true } : x)),
+        { role: 'assistant', error: true, content: chatErrorText(err), retry: transient ? { message, history, userIndex } : null },
+      ]);
     } finally {
       setBusy(false);
     }
   };
+
+  const send = (text) => {
+    const message = (text ?? input).trim();
+    if (!message || blocked) return;
+    const history = historyOf(messages);
+    // A new question replaces any unanswered error's Retry.
+    const kept = messages.map((m) => (m.retry ? { ...m, retry: null } : m));
+    setMessages([...kept, { role: 'user', content: message }]);
+    setInput('');
+    run(message, history, kept.length);
+  };
+
+  const retry = (index) => {
+    const target = messages[index];
+    if (!target?.retry || blocked) return;
+    setMessages((m) => m.filter((_, i) => i !== index));
+    run(target.retry.message, target.retry.history, target.retry.userIndex);
+  };
+
+  const lastIndex = messages.length - 1;
 
   return (
     <div className={cn('flex h-full min-h-[28rem] flex-col rounded-2xl border border-line bg-surface', className)}>
@@ -184,7 +256,7 @@ export function ChatPanel({ ask, suggestions = [], intro, placeholder = 'Ask a q
             <p className="max-w-md text-sm text-muted">{intro}</p>
             <div className="flex flex-wrap justify-center gap-2">
               {suggestions.map((s) => (
-                <button key={s} onClick={() => send(s)} className="cursor-pointer rounded-full border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:border-brand hover:text-brand">
+                <button key={s} onClick={() => send(s)} disabled={blocked} className="cursor-pointer rounded-full border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-50">
                   {s}
                 </button>
               ))}
@@ -199,11 +271,34 @@ export function ChatPanel({ ask, suggestions = [], intro, placeholder = 'Ask a q
               animate={{ opacity: 1, y: 0 }}
               className={cn('flex gap-3', m.role === 'user' && 'flex-row-reverse')}
             >
-              <span className={cn('grid size-8 shrink-0 place-items-center rounded-xl', m.role === 'user' ? 'bg-surface-2 text-muted' : 'bg-brand-soft text-brand')}>
-                {m.role === 'user' ? <User className="size-4" /> : <Bot className="size-4" />}
+              <span className={cn('grid size-8 shrink-0 place-items-center rounded-xl', m.role === 'user' ? 'bg-surface-2 text-muted' : m.error ? 'bg-danger/10 text-danger' : 'bg-brand-soft text-brand')}>
+                {m.role === 'user' ? <User className="size-4" /> : m.error ? <AlertTriangle className="size-4" /> : <Bot className="size-4" />}
               </span>
-              <div className={cn('max-w-[80%] space-y-1 rounded-2xl px-4 py-2.5 text-sm leading-relaxed', m.role === 'user' ? 'bg-brand text-on-brand' : 'bg-surface-2 text-fg', m.error && 'text-danger')}>
+              <div
+                role={m.error ? 'alert' : undefined}
+                className={cn(
+                  'max-w-[80%] space-y-1 rounded-2xl px-4 py-2.5 text-sm leading-relaxed',
+                  m.role === 'user' ? 'bg-brand text-on-brand' : 'bg-surface-2 text-fg',
+                  m.failed && 'opacity-70',
+                  m.error && 'border border-danger/30 bg-danger/5',
+                )}
+              >
                 <MiniMarkdown text={m.content} />
+                {m.error && m.retry && (
+                  <div className="flex flex-wrap items-center gap-3 pt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => retry(i)}
+                      disabled={blocked}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-fg transition-colors hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <RotateCcw className="size-3.5" /> Retry
+                    </button>
+                    {i === lastIndex && waitSeconds > 0 && (
+                      <span className="text-xs text-muted" aria-live="polite">You can try again in {waitSeconds}s</span>
+                    )}
+                  </div>
+                )}
                 {m.sources?.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1 border-t border-line/60 pt-2">
                     {m.sources.map((s) => (
@@ -230,12 +325,12 @@ export function ChatPanel({ ask, suggestions = [], intro, placeholder = 'Ask a q
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder={placeholder}
+          placeholder={waitSeconds > 0 ? `The assistant is unavailable. Try again in ${waitSeconds}s` : placeholder}
           maxLength={1000}
           className="h-11 flex-1 rounded-xl border border-line bg-surface-2/60 px-4 text-sm text-fg placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15"
         />
-        <button disabled={!input.trim() || busy} className="grid size-11 cursor-pointer place-items-center rounded-xl bg-brand text-on-brand transition-opacity disabled:opacity-40" aria-label="Send">
-          <Send className="size-4" />
+        <button disabled={!input.trim() || blocked} className="grid size-11 cursor-pointer place-items-center rounded-xl bg-brand text-on-brand transition-opacity disabled:cursor-not-allowed disabled:opacity-40" aria-label={waitSeconds > 0 ? `Send (available in ${waitSeconds}s)` : 'Send'}>
+          {waitSeconds > 0 ? <span className="text-xs font-semibold tabular-nums">{waitSeconds}</span> : <Send className="size-4" />}
         </button>
       </form>
     </div>

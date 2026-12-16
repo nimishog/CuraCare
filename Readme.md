@@ -233,7 +233,7 @@ Then put the four Vercel URLs in the SAM `FrontendUrls` parameter (CORS) and red
 |---|---|---|
 | API (88 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
 | AI service (31 tests) | Schemas, emergency keywords, question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
-| Browser (23 tests) | Landing page (desktop and mobile), passwordless sign-in, provider queue and patient search, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
+| Browser (24 tests) | Landing page (desktop and mobile), passwordless sign-in, provider queue and patient search, assistant Retry and backoff, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
 | Live AI (16 tests) | The real Gemini/Groq APIs (costs tokens) | `cd apps/ai-service && .venv/bin/python -m pytest -m live` |
 
 The browser tests and `npm run screenshots` sign in with the demo password `Demo@1234`. If you

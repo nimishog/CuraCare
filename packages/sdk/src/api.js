@@ -3,11 +3,22 @@ import { clearToken, getToken } from './session.js';
 export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
 export class ApiError extends Error {
-  constructor(message, status, body) {
+  constructor(message, status, body, retryAfter = null) {
     super(message);
     this.status = status;
     this.body = body;
+    // Seconds the server asked us to wait (Retry-After on 429/503), if any.
+    this.retryAfter = retryAfter;
   }
+}
+
+function retryAfterSeconds(response) {
+  const value = response.headers.get('Retry-After');
+  if (!value) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds);
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? null : Math.max(0, Math.ceil((date - Date.now()) / 1000));
 }
 
 /**
@@ -38,7 +49,7 @@ export async function api(path, { method = 'GET', body, auth: withAuth = true, t
   if (response.status === 401 && token && !explicitToken && token === getToken()) clearToken();
   if (!response.ok || json.success === false) {
     const fieldErrors = json.errors ? Object.values(json.errors).flat().join(', ') : '';
-    throw new ApiError(fieldErrors || json.message || `Request failed (${response.status})`, response.status, json);
+    throw new ApiError(fieldErrors || json.message || `Request failed (${response.status})`, response.status, json, retryAfterSeconds(response));
   }
   return json.data ?? json;
 }

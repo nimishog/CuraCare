@@ -159,3 +159,44 @@ test.describe('hospital emergency authority', () => {
     await expect(page.getByText('Moved to the emergency department (e2e)').first()).toBeVisible();
   });
 });
+
+test.describe('assistant failures', () => {
+  test('a failed answer offers Retry, and repeated failures make the chat wait', async ({ page }) => {
+    await signInWithPassword(page, `${URLS.provider}/login`, DEMO.doctor);
+    await page.getByRole('button', { name: 'Patients', exact: true }).click();
+    await page.getByPlaceholder('Search patients…').fill('Priya');
+    await page.getByRole('cell', { name: 'Priya Sharma' }).click();
+
+    // The AI endpoint fails until we let it through.
+    let fail = true;
+    let calls = 0;
+    await page.route('**/api/provider/patients/*/ask', async (route) => {
+      calls++;
+      if (fail) {
+        return route.fulfill({ status: 503, contentType: 'application/json', body: '{"success":false,"message":"busy"}' });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { answer: 'Recovered answer from the records.', sources: [] } }) });
+    });
+
+    const input = page.getByPlaceholder('Ask a question…');
+    await input.fill('Any known allergies?');
+    await page.getByRole('button', { name: 'Send' }).click();
+    const error = page.getByRole('alert').filter({ hasText: "couldn't answer" });
+    await expect(error).toBeVisible();
+
+    // First failure: Retry works straight away. Second failure: a countdown.
+    await error.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByText(/You can try again in \d+s/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retry' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /Send \(available in \d+s\)/ })).toBeDisabled();
+    expect(calls).toBe(2);
+
+    // After the wait, Retry succeeds and the chat is usable again.
+    fail = false;
+    await expect(page.getByRole('button', { name: 'Retry' })).toBeEnabled({ timeout: 10_000 });
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByText('Recovered answer from the records.')).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: "couldn't answer" })).toHaveCount(0);
+    expect(calls).toBe(3);
+  });
+});
