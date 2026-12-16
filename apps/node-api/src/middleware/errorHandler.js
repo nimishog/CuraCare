@@ -19,6 +19,14 @@ function errorHandler(err, req, res, next) {
     });
   }
 
+  // P2028: no database connection became free in time (overload). Tell the
+  // client to retry shortly instead of reporting a server bug.
+  if (err?.code === 'P2028') {
+    console.warn(`[Overload] ${req.method} ${req.originalUrl}: no database connection available (request ${req.id})`);
+    res.setHeader('Retry-After', '2');
+    return res.status(503).json({ success: false, message: 'The service is busy. Please try again in a moment.' });
+  }
+
   if (err?.code && PRISMA_ERRORS[err.code]) {
     const [status, message] = PRISMA_ERRORS[err.code];
     return res.status(status).json({ success: false, message });

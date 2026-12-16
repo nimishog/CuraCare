@@ -36,11 +36,31 @@ export async function createSession(userId) {
  */
 export async function findSession(token) {
   if (typeof token !== 'string' || !token.startsWith(TOKEN_PREFIX) || token.length > 100) return null;
-  const session = await db.authSession.findUnique({
-    where: { tokenHash: hashToken(token) },
-    select: { id: true, expiresAt: true, user: { include: userWithProfiles } },
-  });
-  if (!session) return null;
+  // Runs on every request, so it's one joined query. (Prisma's `include` would
+  // send a separate SELECT for the session, the user and each role profile.)
+  const [row] = await db.tx((tx) => tx.$queryRaw`
+    SELECT s."id" AS "sessionId", s."expiresAt",
+           u."id", u."loginId", u."role"::text AS "role", u."email", u."isActive", u."deletedAt",
+           d."id" AS "doctorProfileId", d."doctorId", d."isActive" AS "doctorActive",
+           p."id" AS "patientProfileId", p."patientId",
+           h."id" AS "hospitalAdminProfileId", h."hospitalId"
+    FROM "AuthSession" s
+    JOIN "User" u ON u."id" = s."userId"
+    LEFT JOIN "DoctorProfile" d ON d."userId" = u."id"
+    LEFT JOIN "PatientProfile" p ON p."userId" = u."id"
+    LEFT JOIN "HospitalAdminProfile" h ON h."userId" = u."id"
+    WHERE s."tokenHash" = ${hashToken(token)}`);
+  if (!row) return null;
+  const session = {
+    id: row.sessionId,
+    expiresAt: row.expiresAt,
+    user: {
+      id: row.id, loginId: row.loginId, role: row.role, email: row.email, isActive: row.isActive, deletedAt: row.deletedAt,
+      doctorProfile: row.doctorProfileId ? { id: row.doctorProfileId, doctorId: row.doctorId, isActive: row.doctorActive } : null,
+      patientProfile: row.patientProfileId ? { id: row.patientProfileId, patientId: row.patientId } : null,
+      hospitalAdminProfile: row.hospitalAdminProfileId ? { id: row.hospitalAdminProfileId, hospitalId: row.hospitalId } : null,
+    },
+  };
 
   const remaining = session.expiresAt.getTime() - Date.now();
   if (remaining <= 0) {

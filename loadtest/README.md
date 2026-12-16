@@ -95,14 +95,23 @@ Escalation schedules created for test emergencies fire 10 minutes later. Their a
 
 ## Known limits
 
-**A local baseline (December 2026).** On a laptop, a single local API process (database pool of 10) with the stub AI handled **200 req/s with a p95 of 17 ms and no errors**. At 400 req/s and above, requests queued for a database connection and failed after Prisma's 2-second wait (error P2028).
+**Local results (December 2026).** Setup: one local API process with a database pool of 10, the stub AI, and k6 on the same 8-core laptop, using `read-load.js` with `RAMP=15s HOLD=45s`. Each cell shows errors / p95:
 
-The cause is that every query runs in its own transaction to set the row-level-security context, and a request makes 2–6 of them. Lambda scales differently: each instance serves one request at a time and AWS adds instances. In production the same cost shows up as more database round trips per request, against Neon's connection and compute limits.
+| Target rate | Before | One transaction per page | Plus a one-query session lookup |
+|---|---|---|---|
+| 200 req/s | 0% / 22 ms | 0% / 16 ms | 0% / 12 ms |
+| 300 req/s | 0% / 2.9 s | 0% / 31 ms | 0% / 13 ms |
+| 400 req/s | 42% / 4.0 s | 10% / 4.0 s | **0% / 18 ms** |
+| 600 req/s | 73% / 4.0 s | 61% / 4.0 s | 20% (as 503 "busy") |
 
-Two fixes are worth measuring before and after:
+*Before:* every query ran in its own transaction to set the row-level-security context. A page made 3–5 of them, each holding its own pooled connection. On top of that, the session lookup sent 8 statements on every request. Requests queued for a connection and failed after Prisma's 2-second wait (P2028, a 500).
 
-- run each request's queries in one transaction;
-- return 503 instead of 500 when the pool is exhausted.
+*Fixes:*
+- Patient history, the doctor's queue and the hospital overview each run their queries in one transaction (`req.db.tx`).
+- The session lookup is a single joined query (8 statements down to 4).
+- Pool exhaustion now returns **503 with `Retry-After`** instead of 500.
+
+*Now:* one process tops out at about 400–450 req/s, limited by CPU in the single Node process rather than by database connections. About half the busy CPU goes to Prisma's query engine. On Lambda each instance handles one request at a time and AWS adds instances, so the remaining production limits are Lambda concurrency and Neon's compute.
 
 **Doctor access.** Any active doctor can search and read every patient (`/api/provider/patients`). This is why the token file is sensitive, and it's worth fixing before production use regardless.
 

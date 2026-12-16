@@ -10,9 +10,9 @@ const num = (v) => Number(v ?? 0);
 
 export const overview = handle(async (req, res) => {
   const hospitalId = req.user.hospitalId;
-  const hospital = await req.db.hospital.findUnique({ where: { id: hospitalId }, select: { id: true, name: true, address: true, city: true } });
 
   const data = await req.db.tx(async (tx) => {
+    const hospital = await tx.hospital.findUnique({ where: { id: hospitalId }, select: { id: true, name: true, address: true, city: true } });
     const [t] = await tx.$queryRaw`
       SELECT
         (SELECT COUNT(*) FROM "HospitalDoctor" hd JOIN "DoctorProfile" d ON d."id" = hd."doctorId"
@@ -49,13 +49,13 @@ export const overview = handle(async (req, res) => {
       JOIN "Department" dep ON dep."id" = s."departmentId"
       WHERE s."hospitalId" = ${hospitalId} AND s."deletedAt" IS NULL AND s."createdAt" > NOW() - INTERVAL '30 days'
       GROUP BY 1 ORDER BY 2 DESC LIMIT 8`;
-    return { t, daily, departments };
+    return { hospital, t, daily, departments };
   });
 
   return res.status(200).json({
     success: true,
     data: {
-      hospital,
+      hospital: data.hospital,
       totals: Object.fromEntries(Object.entries(data.t).map(([k, v]) => [k, k === 'avgReviewMinutes' ? (v === null ? null : Number(v)) : num(v)])),
       daily: data.daily.map((r) => ({ day: r.day, sessions: num(r.sessions), emergencies: num(r.emergencies) })),
       departmentDemand: data.departments.map((r) => ({ department: r.department, count: num(r.count) })),

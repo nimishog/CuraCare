@@ -244,12 +244,13 @@ export const submitAnswer = handle(async (req, res) => {
 
 export const getHistory = handle(async (req, res) => {
   const patientId = req.user.patientProfileId;
-  const [profile, records, sessions] = await Promise.all([
-    req.db.patientProfile.findUnique({
+  // One transaction (one connection, one RLS context) for the whole page.
+  const [profile, records, sessions] = await req.db.tx((tx) => Promise.all([
+    tx.patientProfile.findUnique({
       where: { id: patientId },
       select: { patientId: true, fullName: true, email: true, dateOfBirth: true, bloodType: true, createdAt: true },
     }),
-    req.db.medicalRecord.findMany({
+    tx.medicalRecord.findMany({
       where: { patientId, deletedAt: null },
       orderBy: { visitDate: 'desc' },
       select: {
@@ -258,7 +259,7 @@ export const getHistory = handle(async (req, res) => {
         hospital: { select: { name: true, city: true } },
       },
     }),
-    req.db.intakeSession.findMany({
+    tx.intakeSession.findMany({
       where: { patientId, deletedAt: null },
       orderBy: { createdAt: 'desc' },
       take: 50,
@@ -269,7 +270,7 @@ export const getHistory = handle(async (req, res) => {
         doctor: { select: { fullName: true } },
       },
     }),
-  ]);
+  ]));
 
   return res.status(200).json({
     success: true,

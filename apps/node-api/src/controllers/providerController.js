@@ -33,36 +33,39 @@ export const listSessions = handle(async (req, res) => {
 
   // Default view is the review queue: finished intakes and emergencies.
   const statusFilter = status ?? { in: ['COMPLETED', 'ESCALATED'] };
-  const where = scope === 'unassigned'
-    ? { ...(await unassignedWhere(req.db, doctorId)), status: statusFilter }
-    : { doctorId, status: statusFilter };
-  where.deletedAt = null;
 
-  const [sessions, total, queue] = await Promise.all([
-    req.db.intakeSession.findMany({
-      where,
-      select: {
-        id: true,
-        status: true,
-        createdAt: true,
-        updatedAt: true,
-        structuredAiData: true,
-        patient: { select: patientSummary },
-        hospital: { select: { id: true, name: true } },
-        department: { select: { id: true, name: true } },
-        alerts: { where: { resolved: false }, select: { id: true, flaggedReason: true, createdAt: true } },
-        _count: { select: { questions: true } },
-      },
-      // Oldest waiting first (verified history: newest first).
-      orderBy: { updatedAt: status === 'VERIFIED' ? 'desc' : 'asc' },
-      skip: (page - 1) * limit,
-      take: limit,
-    }),
-    req.db.intakeSession.count({ where }),
-    req.db.intakeSession.count({
-      where: { doctorId, deletedAt: null, status: { in: ['COMPLETED', 'ESCALATED'] } },
-    }),
-  ]);
+  // All of the page's queries in one transaction: one connection, one RLS context.
+  const [sessions, total, queue] = await req.db.tx(async (tx) => {
+    const where = scope === 'unassigned'
+      ? { ...(await unassignedWhere(tx, doctorId)), status: statusFilter }
+      : { doctorId, status: statusFilter };
+    where.deletedAt = null;
+    return Promise.all([
+      tx.intakeSession.findMany({
+        where,
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+          structuredAiData: true,
+          patient: { select: patientSummary },
+          hospital: { select: { id: true, name: true } },
+          department: { select: { id: true, name: true } },
+          alerts: { where: { resolved: false }, select: { id: true, flaggedReason: true, createdAt: true } },
+          _count: { select: { questions: true } },
+        },
+        // Oldest waiting first (verified history: newest first).
+        orderBy: { updatedAt: status === 'VERIFIED' ? 'desc' : 'asc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      tx.intakeSession.count({ where }),
+      tx.intakeSession.count({
+        where: { doctorId, deletedAt: null, status: { in: ['COMPLETED', 'ESCALATED'] } },
+      }),
+    ]);
+  });
 
   // Emergencies jump the queue (stable sort keeps the waiting order otherwise).
   sessions.sort((a, b) => (b.status === 'ESCALATED') - (a.status === 'ESCALATED'));
