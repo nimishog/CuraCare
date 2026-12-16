@@ -46,6 +46,12 @@ Resources:
 
   DeployRole:
     Type: AWS::IAM::Role
+    # cfn-lint's action list lacks apigateway:TagResource/UntagResource, but AWS
+    # requires them (SAM tags the WebSocket stage; deploys failed without them).
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks: [W3037]
     Properties:
       RoleName: !Sub ${StackPrefix}-github-deploy
       MaxSessionDuration: 3600
@@ -76,7 +82,7 @@ Resources:
                 Resource:
                   - !Sub arn:aws:cloudformation:*:${AWS::AccountId}:stack/${StackPrefix}-*/*
                   - !Sub arn:aws:cloudformation:*:${AWS::AccountId}:stack/aws-sam-cli-managed-default/*
-                  - !Sub arn:aws:cloudformation:*:aws:transform/Serverless-2016-10-31
+                  - arn:aws:cloudformation:*:aws:transform/Serverless-2016-10-31
               - Sid: CloudFormationRead
                 Effect: Allow
                 Action: [cloudformation:ValidateTemplate, cloudformation:GetTemplateSummary, cloudformation:ListStacks]
@@ -95,9 +101,9 @@ Resources:
                 Effect: Allow
                 Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE, apigateway:TagResource, apigateway:UntagResource]
                 Resource:
-                  - !Sub arn:aws:apigateway:*::/apis
-                  - !Sub arn:aws:apigateway:*::/apis/*
-                  - !Sub arn:aws:apigateway:*::/tags/*
+                  - arn:aws:apigateway:*::/apis
+                  - arn:aws:apigateway:*::/apis/*
+                  - arn:aws:apigateway:*::/tags/*
               - Sid: Scheduler
                 Effect: Allow
                 Action: [scheduler:CreateScheduleGroup, scheduler:DeleteScheduleGroup, scheduler:GetScheduleGroup, scheduler:TagResource, scheduler:ListTagsForResource]
