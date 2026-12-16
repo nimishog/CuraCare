@@ -249,6 +249,15 @@ postgres password) in `apps/node-api/.env.test.local`.
 
 Browser tests need Chromium's system libraries: `npx playwright install --with-deps chromium`.
 
+## Load tests (k6)
+
+`loadtest/` holds k6 scripts for production: a smoke test, the portals' read
+traffic (10,000 users each making a request every 5 s = 2,000 req/s, with
+steady, spike, stress and soak profiles), 10,000 WebSockets with emergency-alert
+delivery time, and the AI check-in path. `npm run loadtest:seed` creates
+isolated, removable test accounts and `npm run loadtest:cleanup` deletes them
+(both in `apps/node-api`). See [loadtest/README.md](loadtest/README.md).
+
 ## Docker
 
 ```bash
@@ -301,6 +310,7 @@ One-time setup:
 | `GEMINI_API_KEY`, `GROQ_API_KEY`, `INTERNAL_API_KEY` (random, `openssl rand -hex 32`) | `FRONTEND_URLS` (the 4 portal URLs, comma-separated), `CITIZEN_URL`, `PROVIDER_URL`, `ADMIN_URL`, `HOSPITAL_URL` |
 | `SMTP_USER`, `SMTP_PASS` (Gmail App Password) | |
 | `VERCEL_TOKEN` | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_CITIZEN`, `VERCEL_PROJECT_ID_PROVIDER`, `VERCEL_PROJECT_ID_ADMIN`, `VERCEL_PROJECT_ID_HOSPITAL` |
+| | Optional: `API_RATE_LIMIT_PER_MINUTE` (default 300; raise only during a load test) |
 
 The Vercel job is skipped until `VERCEL_ORG_ID` is set. If you prefer Vercel's
 Git integration instead, leave it unset.

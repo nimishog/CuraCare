@@ -37,6 +37,12 @@ Parameters:
   EscalationMinutes:
     Type: Number
     Default: 10
+  ApiRateLimitPerMinute:
+    Type: Number
+    Default: 300
+    Description: >
+      Requests per minute per client IP for /api, counted per Lambda instance.
+      Raise temporarily for a load test from a few machines (see loadtest/README.md).
 
 Globals:
   Function:
@@ -88,6 +94,7 @@ Resources:
           DATABASE_URL: !Ref DatabaseUrl
           DB_POOL_MAX: '1'
           FRONTEND_URL: !Join [',', !Ref FrontendUrls]
+          RATE_LIMIT_API: !Ref ApiRateLimitPerMinute
           AI_SERVICE_URL: !GetAtt AiFunctionUrl.FunctionUrl
           AI_INTERNAL_API_KEY: !Ref InternalApiKey
           SMTP_HOST: smtp.gmail.com

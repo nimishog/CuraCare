@@ -52,3 +52,7 @@ test-results/
 
 # Repo-local tools (docker compose binary)
 .tools/
+
+# k6 load tests: session tokens of load-test accounts, results
+loadtest/.data/
+loadtest/results/

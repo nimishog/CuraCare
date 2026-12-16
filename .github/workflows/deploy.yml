@@ -79,6 +79,8 @@ jobs:
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           FRONTEND_URLS: ${{ vars.FRONTEND_URLS }}
+          # Optional: raise temporarily for a load test (loadtest/README.md)
+          API_RATE_LIMIT: ${{ vars.API_RATE_LIMIT_PER_MINUTE || '300' }}
         run: |
           sam deploy \
             --template-file infra/template.yaml \
@@ -96,7 +98,8 @@ jobs:
               "InternalApiKey=$INTERNAL_API_KEY" \
               "SmtpUser=$SMTP_USER" \
               "SmtpPass=$SMTP_PASS" \
-              "FrontendUrls=$FRONTEND_URLS"
+              "FrontendUrls=$FRONTEND_URLS" \
+              "ApiRateLimitPerMinute=$API_RATE_LIMIT"
       - id: outputs
         name: Read stack outputs
         run: |
