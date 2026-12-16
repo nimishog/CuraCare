@@ -1,11 +1,10 @@
 // Shared helpers for the API tests. Each test file boots its own in-process
-// API (real Express app + /ws server, real Postgres with RLS, Firebase Auth
-// emulator) and a stub AI service, so the tests are deterministic and free.
+// API (real Express app + /ws server, real Postgres with RLS) and a stub AI
+// service, so the tests are deterministic and free.
 import { randomBytes } from 'node:crypto';
 import WebSocket from 'ws';
 import { startStubAi } from './stubAi.js';
 
-const EMULATOR = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1`;
 export const unique = (prefix = 't') => `${prefix}${randomBytes(4).toString('hex')}`;
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -56,8 +55,7 @@ export async function startTestApi() {
         body: { registrationToken: verify.data.registrationToken, fullName: name, dateOfBirth: dob },
       });
       if (reg.status !== 201) throw new Error(`registerPatient: ${JSON.stringify(reg.json)}`);
-      const token = await emulatorSignIn('accounts:signInWithCustomToken', { token: reg.data.token });
-      return { email, token, user: reg.data.user };
+      return { email, token: reg.data.token, user: reg.data.user };
     },
 
     /** Registers a doctor through the API and approves them as an admin would. */
@@ -76,21 +74,35 @@ export async function startTestApi() {
       if (approve) {
         await prisma.systemPrisma.doctorProfile.update({ where: { email }, data: { isActive: true } });
       }
-      const token = await emulatorSignIn('accounts:signInWithPassword', { email, password });
+      const token = approve ? await ctx.login(email, password) : await ctx.sessionFor(email);
       const profile = await prisma.systemPrisma.doctorProfile.findUnique({ where: { email } });
       return { email, password, token, profile, D_ID: reg.data.D_ID };
     },
 
     async createAdmin() {
-      const { default: admin } = await import('../../src/config/firebase.js');
       const { createWithLoginId } = await import('../../src/utils/idGenerator.js');
+      const { hashPassword } = await import('../../src/utils/password.js');
       const email = `${unique('admin')}@example.com`;
       const password = 'Passw0rdX';
-      const fb = await admin.auth().createUser({ email, password, emailVerified: true });
+      const passwordHash = await hashPassword(password);
       await createWithLoginId('A', (loginId) =>
-        prisma.systemPrisma.user.create({ data: { firebaseUid: fb.uid, loginId, role: 'ADMIN', emailVerified: true } }),
+        prisma.systemPrisma.user.create({ data: { loginId, role: 'ADMIN', email, passwordHash, emailVerified: true } }),
       );
-      return { email, token: await emulatorSignIn('accounts:signInWithPassword', { email, password }) };
+      return { email, password, token: await ctx.login(email, password) };
+    },
+
+    /** Signs in with email + password; returns the session token (throws on failure). */
+    async login(email, password) {
+      const r = await ctx.api('/api/auth/login', { method: 'POST', body: { email, password } });
+      if (r.status !== 200) throw Object.assign(new Error(`login ${email}: ${r.status} ${JSON.stringify(r.json)}`), { status: r.status });
+      return r.data.token;
+    },
+
+    /** A session for an account that can't sign in yet (e.g. a doctor awaiting approval). */
+    async sessionFor(email) {
+      const { createSession } = await import('../../src/services/sessionService.js');
+      const user = await prisma.systemPrisma.user.findUnique({ where: { email } });
+      return createSession(user.id);
     },
 
     /** Creates a hospital with one department (via the admin API). */
@@ -133,17 +145,6 @@ export async function startTestApi() {
     },
   };
   return ctx;
-}
-
-export async function emulatorSignIn(endpoint, body) {
-  const res = await fetch(`${EMULATOR}/${endpoint}?key=test`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, returnSecureToken: true }),
-  });
-  const json = await res.json();
-  if (!json.idToken) throw new Error(`${endpoint} failed: ${JSON.stringify(json)}`);
-  return json.idToken;
 }
 
 /** Polls until `fn()` is truthy (for async WebSocket deliveries). */

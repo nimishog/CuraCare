@@ -1,5 +1,5 @@
 // Usage: authorizeRole('DOCTOR') or authorizeRole('DOCTOR', 'PATIENT')
-// Must run AFTER firebaseAuthMiddleware, since it relies on req.user.role,
+// Must run AFTER authenticate, since it relies on req.user.role,
 // which was read from PostgreSQL, not from the client.
 function authorizeRole(...allowedRoles) {
   return (req, res, next) => {

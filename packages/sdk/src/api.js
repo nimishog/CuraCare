@@ -1,4 +1,4 @@
-import { auth } from './firebase.js';
+import { clearToken, getToken } from './session.js';
 
 export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
@@ -11,14 +11,15 @@ export class ApiError extends Error {
 }
 
 /**
- * Calls the CuraCare API. Attaches the signed-in user's Firebase ID token
- * (refreshed automatically by the SDK) and unwraps { success, data, message }.
+ * Calls the CuraCare API. Attaches the session token and unwraps
+ * { success, data, message }. A 401 on an authenticated call means the
+ * session ended (expired or signed out elsewhere): the token is dropped,
+ * which signs the portal out.
  */
-export async function api(path, { method = 'GET', body, auth: withAuth = true, signal } = {}) {
+export async function api(path, { method = 'GET', body, auth: withAuth = true, token: explicitToken, signal } = {}) {
   const headers = { 'Content-Type': 'application/json' };
-  if (withAuth && auth.currentUser) {
-    headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;
-  }
+  const token = explicitToken ?? (withAuth ? getToken() : null);
+  if (token) headers.Authorization = `Bearer ${token}`;
 
   let response;
   try {
@@ -34,6 +35,7 @@ export async function api(path, { method = 'GET', body, auth: withAuth = true, s
   }
 
   const json = await response.json().catch(() => ({}));
+  if (response.status === 401 && token && !explicitToken && token === getToken()) clearToken();
   if (!response.ok || json.success === false) {
     const fieldErrors = json.errors ? Object.values(json.errors).flat().join(', ') : '';
     throw new ApiError(fieldErrors || json.message || `Request failed (${response.status})`, response.status, json);

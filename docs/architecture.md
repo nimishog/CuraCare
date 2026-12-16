@@ -18,7 +18,6 @@ flowchart LR
         hospitalweb["hospital-web<br/>operations · doctors · departments"]
     end
 
-    firebase["Firebase Auth<br/>ID tokens (JWT)"]
 
     subgraph aws["AWS (scales to zero)"]
         api["API Lambda<br/>Express · Function URL"]
@@ -42,8 +41,7 @@ flowchart LR
     admin --> adminweb
     hadmin --> hospitalweb
 
-    vercel -- "sign in" --> firebase
-    vercel -- "HTTPS + ID token" --> api
+    vercel -- "HTTPS + session token" --> api
     vercel -. "live alerts (WebSocket)" .- wsapi
     wsapi --> wsfn
 
@@ -74,8 +72,8 @@ sequenceDiagram
     participant G as Gemini
 
     P->>W: "What did I get for my stomach?"
-    W->>A: POST /api/citizen/chat (Firebase ID token)
-    A->>A: verify token, load role from DB
+    W->>A: POST /api/citizen/chat (session token)
+    A->>A: look up session (hashed token), load role from DB
     A->>AI: embed question
     AI->>G: embedding (768-d)
     G-->>AI: vector

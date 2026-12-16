@@ -35,8 +35,6 @@ __pycache__/
 .venv/
 venv/
 
-# Firebase emulator
-firebase-debug.log
 ui-debug.log
 
 # Lambda build output / local SAM config

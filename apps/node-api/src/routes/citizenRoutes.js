@@ -1,6 +1,6 @@
 import express from 'express';
 import { validate } from '../middleware/validate.js';
-import { firebaseAuthMiddleware } from '../middleware/authMiddleware.js';
+import { authenticate } from '../middleware/authMiddleware.js';
 import { authorizeRole } from '../middleware/roleMiddleware.js';
 import { idParams } from '../schemas/common.js';
 import { startSessionBody, submitAnswerBody } from '../schemas/sessionSchema.js';
@@ -10,7 +10,7 @@ import * as citizen from '../controllers/citizenController.js';
 const router = express.Router();
 
 // Citizen (patient) API. Queries run under the patient's RLS context.
-router.use(firebaseAuthMiddleware, authorizeRole('PATIENT'));
+router.use(authenticate, authorizeRole('PATIENT'));
 
 router.get('/history', citizen.getHistory);
 router.post('/chat', validate({ body: chatBody }), citizen.chat);

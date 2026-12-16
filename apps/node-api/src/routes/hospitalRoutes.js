@@ -1,7 +1,7 @@
 import express from 'express';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
-import { firebaseAuthMiddleware } from '../middleware/authMiddleware.js';
+import { authenticate } from '../middleware/authMiddleware.js';
 import { authorizeRole } from '../middleware/roleMiddleware.js';
 import { uuid } from '../schemas/common.js';
 import * as hospital from '../controllers/hospitalController.js';
@@ -14,7 +14,7 @@ const assignBody = z.object({ doctorId: uuid('doctor ID') });
 const resolveBody = z.object({ actionTaken: z.string().trim().min(1, 'Describe the action taken').max(2000) });
 
 // Hospital panel: scoped to the signed-in hospital admin's hospital.
-router.use(firebaseAuthMiddleware, authorizeRole('HOSPITAL_ADMIN'));
+router.use(authenticate, authorizeRole('HOSPITAL_ADMIN'));
 
 router.get('/overview', hospital.overview);
 router.get('/emergencies', hospital.emergencies);

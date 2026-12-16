@@ -101,6 +101,16 @@ describe('database-level isolation (curacare_app role)', () => {
     const asSystem = await asContext({ role: 'system' }, 'SELECT COUNT(*)::int AS n FROM "OtpCode"');
     assert.ok(asSystem[0].n > 0);
   });
+
+  test('sign-in sessions are invisible to every role except system', async () => {
+    const pid = await profileId(alice.email);
+    for (const ctx of [{ role: 'patient', patientId: pid }, { role: 'doctor' }, { role: 'admin' }, { role: 'hospital_admin' }]) {
+      const rows = await asContext(ctx, 'SELECT COUNT(*)::int AS n FROM "AuthSession"');
+      assert.equal(rows[0].n, 0, `${ctx.role} must not see sessions`);
+    }
+    const asSystem = await asContext({ role: 'system' }, 'SELECT COUNT(*)::int AS n FROM "AuthSession"');
+    assert.ok(asSystem[0].n > 0);
+  });
 });
 
 describe('API-level isolation', () => {

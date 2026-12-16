@@ -271,26 +271,19 @@ export const systemHealth = handle(async (req, res) => {
 // ---- Hospital admins --------------------------------------------------------
 
 export const createHospitalAdmin = handle(async (req, res) => {
-  const { default: firebase } = await import('../config/firebase.js');
-  const { randomBytes } = await import('node:crypto');
   const { createWithLoginId } = await import('../utils/idGenerator.js');
   const hospital = await requireHospital(req.params.id);
   const { email, fullName } = req.body;
 
-  const existing = await firebase.auth().getUserByEmail(email).catch(() => null);
-  if (existing) {
-    const err = new Error('An account with this email already exists');
-    err.status = 409;
-    throw err;
-  }
+  const conflictError = () => Object.assign(new Error('An account with this email already exists'), { status: 409 });
+  if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) throw conflictError();
 
-  // Random password nobody knows: the new admin sets their own with "Forgot password".
-  const fbUser = await firebase.auth().createUser({ email, displayName: fullName, password: randomBytes(24).toString('base64url'), emailVerified: true });
+  // No password yet: the new admin sets their own with "Forgot password".
   try {
     const user = await createWithLoginId('H', (loginId) =>
       prisma.user.create({
         data: {
-          firebaseUid: fbUser.uid, loginId, role: 'HOSPITAL_ADMIN', emailVerified: true,
+          loginId, role: 'HOSPITAL_ADMIN', email, emailVerified: true,
           hospitalAdminProfile: { create: { hospitalId: hospital.id, fullName, email } },
         },
       }),
@@ -301,7 +294,7 @@ export const createHospitalAdmin = handle(async (req, res) => {
       data: { loginId: user.loginId, email, hospital: { id: hospital.id, name: hospital.name } },
     });
   } catch (err) {
-    await firebase.auth().deleteUser(fbUser.uid).catch(() => {});
+    if (err?.code === 'P2002') throw conflictError();
     throw err;
   }
 });

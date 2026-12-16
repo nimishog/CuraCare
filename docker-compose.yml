@@ -16,8 +16,6 @@ x-api-env: &api-env
   DATABASE_URL: postgresql://curacare_app:curacare_app@postgres:5432/curacare
   DATABASE_MIGRATION_URL: postgresql://postgres:postgres@postgres:5432/curacare
   DB_POOL_MAX: '10'
-  FIREBASE_PROJECT_ID: demo-curacare
-  FIREBASE_AUTH_EMULATOR_HOST: firebase:9099
   AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai:8001}
   AI_INTERNAL_API_KEY: ${AI_INTERNAL_API_KEY:-compose-internal-key}
 
@@ -46,21 +44,6 @@ services:
       timeout: 3s
       retries: 20
 
-  firebase:
-    build:
-      context: .
-      dockerfile: docker/firebase-emulator.Dockerfile
-    restart: unless-stopped
-    ports:
-      - "9099:9099" # the browser signs in against the emulator directly
-    volumes:
-      - firebase-data:/data
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9099/').then(()=>process.exit(0)).catch(()=>process.exit(1))"]
-      interval: 3s
-      timeout: 3s
-      retries: 40
-
   db-init:
     build:
       context: .
@@ -71,8 +54,6 @@ services:
       SEED_DEMO: ${SEED_DEMO:-true}
     depends_on:
       postgres:
-        condition: service_healthy
-      firebase:
         condition: service_healthy
     restart: "no"
 
@@ -114,8 +95,6 @@ services:
     depends_on:
       db-init:
         condition: service_completed_successfully
-      firebase:
-        condition: service_healthy
 
   citizen:
     <<: *web
@@ -151,4 +130,3 @@ services:
 
 volumes:
   pgdata:
-  firebase-data:

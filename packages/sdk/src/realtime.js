@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { auth } from './firebase.js';
+import { getToken } from './session.js';
 import { API_URL } from './api.js';
 
 // WebSocket URL: API Gateway WebSocket stage URL in production, the local dev
@@ -8,7 +8,7 @@ const WS_URL = import.meta.env.VITE_WS_URL || `${API_URL.replace(/^http/, 'ws')}
 const PING_MS = 5 * 60_000; // keeps API Gateway's 10 min idle timeout away
 
 /**
- * Live events from the API. Authenticates with the Firebase ID token in the
+ * Live events from the API. Authenticates with the session token in the
  * first message (never in the URL), reconnects with backoff, and re-subscribes.
  * onEvent(event, data) is called for each server event.
  */
@@ -29,7 +29,7 @@ export function useRealtime(onEvent, { enabled = true, sessionIds = [] } = {}) {
       ws = new WebSocket(WS_URL);
       ws.onopen = async () => {
         retry = 0;
-        const token = await auth.currentUser?.getIdToken();
+        const token = getToken();
         if (!token || ws.readyState !== WebSocket.OPEN) return;
         ws.send(JSON.stringify({ action: 'auth', token }));
         pingTimer = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('{"action":"ping"}'), PING_MS);

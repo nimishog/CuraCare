@@ -14,14 +14,6 @@ Parameters:
     Type: String
     NoEcho: true
     Description: Neon POOLED connection string (…-pooler…/neondb?sslmode=require)
-  FirebaseProjectId:
-    Type: String
-  FirebaseClientEmail:
-    Type: String
-  FirebasePrivateKey:
-    Type: String
-    NoEcho: true
-    Description: Service-account private key with literal \n sequences
   GeminiApiKey:
     Type: String
     NoEcho: true
@@ -41,7 +33,7 @@ Parameters:
     Description: Gmail App Password (16 characters)
   FrontendUrls:
     Type: CommaDelimitedList
-    Description: Vercel URLs of the citizen, provider and admin portals
+    Description: Vercel URLs of the citizen, provider, admin and hospital portals
   EscalationMinutes:
     Type: Number
     Default: 10
@@ -84,7 +76,7 @@ Resources:
       Runtime: nodejs22.x
       Timeout: 90 # AI-backed requests; Function URLs allow up to 15 min
       FunctionUrlConfig:
-        AuthType: NONE # Firebase ID tokens are verified by the app
+        AuthType: NONE # session tokens are verified by the app
         Cors:
           AllowOrigins: !Ref FrontendUrls
           AllowHeaders: [content-type, authorization, x-request-id]
@@ -96,9 +88,6 @@ Resources:
           DATABASE_URL: !Ref DatabaseUrl
           DB_POOL_MAX: '1'
           FRONTEND_URL: !Join [',', !Ref FrontendUrls]
-          FIREBASE_PROJECT_ID: !Ref FirebaseProjectId
-          FIREBASE_CLIENT_EMAIL: !Ref FirebaseClientEmail
-          FIREBASE_PRIVATE_KEY: !Ref FirebasePrivateKey
           AI_SERVICE_URL: !GetAtt AiFunctionUrl.FunctionUrl
           AI_INTERNAL_API_KEY: !Ref InternalApiKey
           SMTP_HOST: smtp.gmail.com
@@ -136,9 +125,6 @@ Resources:
           NODE_ENV: production
           DATABASE_URL: !Ref DatabaseUrl
           DB_POOL_MAX: '1'
-          FIREBASE_PROJECT_ID: !Ref FirebaseProjectId
-          FIREBASE_CLIENT_EMAIL: !Ref FirebaseClientEmail
-          FIREBASE_PRIVATE_KEY: !Ref FirebasePrivateKey
           AI_INTERNAL_API_KEY: !Ref InternalApiKey
           EMERGENCY_ESCALATION_MINUTES: !Ref EscalationMinutes
       Policies:
@@ -211,9 +197,6 @@ Resources:
           NODE_ENV: production
           DATABASE_URL: !Ref DatabaseUrl
           DB_POOL_MAX: '1'
-          FIREBASE_PROJECT_ID: !Ref FirebaseProjectId
-          FIREBASE_CLIENT_EMAIL: !Ref FirebaseClientEmail
-          FIREBASE_PRIVATE_KEY: !Ref FirebasePrivateKey
           AI_INTERNAL_API_KEY: !Ref InternalApiKey
           EMERGENCY_ESCALATION_MINUTES: !Ref EscalationMinutes
           WS_API_ENDPOINT: !Sub https://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Stage}

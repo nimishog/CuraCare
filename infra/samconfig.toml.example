@@ -10,13 +10,10 @@ template_file = "template.yaml"
 parameter_overrides = [
   "Stage=prod",
   "DatabaseUrl=postgresql://...-pooler.../neondb?sslmode=require",
-  "FirebaseProjectId=your-project",
-  "FirebaseClientEmail=firebase-adminsdk-...@your-project.iam.gserviceaccount.com",
-  "FirebasePrivateKey=-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----\\n",
   "GeminiApiKey=...",
   "GroqApiKey=...",
   "InternalApiKey=<openssl rand -hex 32>",
   "SmtpUser=you@gmail.com",
   "SmtpPass=<gmail app password>",
-  "FrontendUrls=https://curacare.vercel.app,https://curacare-provider.vercel.app,https://curacare-admin.vercel.app",
+  "FrontendUrls=https://curacare.vercel.app,https://curacare-provider.vercel.app,https://curacare-admin.vercel.app,https://curacare-hospital.vercel.app",
 ]

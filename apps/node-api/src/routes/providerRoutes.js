@@ -1,6 +1,6 @@
 import express from 'express';
 import { validate } from '../middleware/validate.js';
-import { firebaseAuthMiddleware } from '../middleware/authMiddleware.js';
+import { authenticate } from '../middleware/authMiddleware.js';
 import { authorizeRole } from '../middleware/roleMiddleware.js';
 import { idParams } from '../schemas/common.js';
 import {
@@ -18,7 +18,7 @@ import * as provider from '../controllers/providerController.js';
 const router = express.Router();
 
 // Provider (doctor) API.
-router.use(firebaseAuthMiddleware, authorizeRole('DOCTOR'));
+router.use(authenticate, authorizeRole('DOCTOR'));
 
 router.get('/profile', provider.getDoctorProfile);
 router.get('/available', validate({ query: availableDoctorsQuery }), provider.getAvailableDoctors);

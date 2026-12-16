@@ -1,10 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
-import admin from '../config/firebase.js';
 import { systemPrisma as prisma } from '../config/prisma.js';
 import env from '../config/env.js';
 import { otpService } from './otpService.js';
+import { createSession, revokeAllSessions, revokeSession, userWithProfiles } from './sessionService.js';
+import { toRequestUser } from '../middleware/authMiddleware.js';
 import { createWithLoginId } from '../utils/idGenerator.js';
-import { badRequest, conflict, HttpError } from '../utils/httpError.js';
+import { burnPasswordCheck, hashPassword, verifyPassword } from '../utils/password.js';
+import { badRequest, conflict, HttpError, tooMany } from '../utils/httpError.js';
 
 const REGISTRATION_TICKET_TTL_MS = 15 * 60_000;
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
@@ -13,23 +15,69 @@ const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 // caller has an identity.
 
 // ---------------------------------------------------------------------------
-// Doctors: email + password accounts in Firebase. The email is proven with an
-// OTP before the account is created; login happens client-side with the
-// Firebase SDK (signInWithEmailAndPassword).
+// Password accounts (doctors, hospital admins, admins): email + password,
+// checked here. A correct password starts a server-side session.
+// ---------------------------------------------------------------------------
+
+const invalidCredentials = () => new HttpError(401, 'Invalid email or password');
+
+export async function login(email, password) {
+  const user = await prisma.user.findUnique({ where: { email }, include: userWithProfiles });
+  if (!user?.passwordHash) {
+    await burnPasswordCheck(password); // same timing as a wrong password
+    throw invalidCredentials();
+  }
+
+  if (user.lockedUntil && user.lockedUntil > new Date()) {
+    const minutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000);
+    throw tooMany(`Too many failed sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}, or reset your password.`);
+  }
+
+  if (!(await verifyPassword(password, user.passwordHash))) {
+    const { failedLogins } = await prisma.user.update({
+      where: { id: user.id },
+      data: { failedLogins: { increment: 1 } },
+      select: { failedLogins: true },
+    });
+    if (failedLogins >= env.auth.maxFailedLogins) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { failedLogins: 0, lockedUntil: new Date(Date.now() + env.auth.lockMinutes * 60_000) },
+      });
+    }
+    throw invalidCredentials();
+  }
+
+  if (user.failedLogins || user.lockedUntil) {
+    await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
+  }
+
+  // Throws 403 for doctors awaiting approval; null for deactivated accounts.
+  const requestUser = toRequestUser(user);
+  if (!requestUser) throw invalidCredentials();
+
+  return { token: await createSession(user.id), user: await getCurrentUser(requestUser) };
+}
+
+async function assertEmailFree(email) {
+  if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) {
+    throw conflict('Email already registered');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Doctors register with an emailed code (proving the address) and a password.
 // ---------------------------------------------------------------------------
 
 export async function sendDoctorRegistrationOTP(email, requestIp) {
-  const existing = await prisma.doctorProfile.findUnique({ where: { email } });
-  if (existing) throw conflict('Email already registered');
+  await assertEmailFree(email);
   await otpService.send(email, 'REGISTER_DOCTOR', requestIp);
 }
 
 export async function registerDoctor({
   email, otpCode, fullName, password, specialization, departmentIds, hospitalIds,
 }) {
-  const existing = await prisma.doctorProfile.findUnique({ where: { email } });
-  if (existing) throw conflict('Email already registered');
-
+  await assertEmailFree(email);
   await assertIdsExist('department', departmentIds);
   await assertIdsExist('hospital', hospitalIds);
 
@@ -37,24 +85,15 @@ export async function registerDoctor({
     throw badRequest('Invalid or expired OTP');
   }
 
-  let firebaseUser;
-  try {
-    firebaseUser = await admin.auth().createUser({
-      email, password, displayName: fullName, emailVerified: true,
-    });
-  } catch (err) {
-    if (err?.code === 'auth/email-already-exists') throw conflict('Email already registered');
-    if (err?.code === 'auth/invalid-password') throw badRequest(err.message);
-    throw err;
-  }
-
+  const passwordHash = await hashPassword(password);
   try {
     const user = await createWithLoginId('D', (loginId) =>
       prisma.user.create({
         data: {
-          firebaseUid: firebaseUser.uid,
           loginId,
           role: 'DOCTOR',
+          email,
+          passwordHash,
           emailVerified: true,
           doctorProfile: {
             create: {
@@ -72,7 +111,7 @@ export async function registerDoctor({
     );
     return { D_ID: user.loginId, pendingApproval: !env.doctorAutoApprove };
   } catch (err) {
-    await admin.auth().deleteUser(firebaseUser.uid).catch(() => {});
+    if (err?.code === 'P2002') throw conflict('Email already registered'); // concurrent registration
     throw err;
   }
 }
@@ -84,7 +123,7 @@ async function assertIdsExist(model, ids) {
 }
 
 // ---------------------------------------------------------------------------
-// Patients: passwordless. Email OTP -> Firebase custom token.
+// Patients: passwordless. Email OTP -> session token.
 // A new email gets a short-lived registration ticket instead of a token, so
 // the account is only created after the email has been proven.
 // ---------------------------------------------------------------------------
@@ -131,13 +170,10 @@ export async function registerPatient({ registrationToken, fullName, dateOfBirth
   const existing = await prisma.patientProfile.findUnique({ where: { email } });
   if (existing) throw conflict('Email already registered');
 
-  const firebaseUser = await admin.auth().createUser({ displayName: fullName });
-
   try {
     const user = await createWithLoginId('P', (loginId) =>
       prisma.user.create({
         data: {
-          firebaseUid: firebaseUser.uid,
           loginId,
           role: 'PATIENT',
           emailVerified: true,
@@ -150,13 +186,13 @@ export async function registerPatient({ registrationToken, fullName, dateOfBirth
     );
     return patientSession(user, user.patientProfile);
   } catch (err) {
-    await admin.auth().deleteUser(firebaseUser.uid).catch(() => {});
+    if (err?.code === 'P2002') throw conflict('Email already registered');
     throw err;
   }
 }
 
 async function patientSession(user, profile) {
-  const token = await admin.auth().createCustomToken(user.firebaseUid);
+  const token = await createSession(user.id);
   return {
     token,
     user: {
@@ -211,7 +247,6 @@ export async function getCurrentUser(user) {
     };
   }
 
-  const { email } = await admin.auth().getUser(user.firebaseUid).catch(() => ({}));
   if (user.role === 'HOSPITAL_ADMIN') {
     const p = await prisma.hospitalAdminProfile.findUnique({
       where: { id: user.hospitalAdminProfileId },
@@ -220,13 +255,12 @@ export async function getCurrentUser(user) {
     return { id: user.id, role: user.role, loginId: user.loginId, fullName: p.fullName, email: p.email, hospital: p.hospital };
   }
 
-  return { id: user.id, role: user.role, loginId: user.loginId, fullName: 'Administrator', email };
+  return { id: user.id, role: user.role, loginId: user.loginId, fullName: 'Administrator', email: user.email };
 }
 
-export async function logout(firebaseUid) {
-  // Invalidates refresh tokens; verifyIdToken(checkRevoked) then rejects
-  // ID tokens issued before this moment.
-  await admin.auth().revokeRefreshTokens(firebaseUid);
+/** Signs out the current browser only. */
+export async function logout(sessionId) {
+  await revokeSession(sessionId);
 }
 
 // ---------------------------------------------------------------------------
@@ -235,9 +269,7 @@ export async function logout(firebaseUid) {
 // ---------------------------------------------------------------------------
 
 async function passwordAccount(email) {
-  const fbUser = await admin.auth().getUserByEmail(email).catch(() => null);
-  if (!fbUser) return null;
-  const user = await prisma.user.findUnique({ where: { firebaseUid: fbUser.uid } });
+  const user = await prisma.user.findUnique({ where: { email } });
   if (!user || user.role === 'PATIENT' || !user.isActive || user.deletedAt) return null;
   return user;
 }
@@ -258,7 +290,10 @@ export async function resetPassword({ email, otpCode, newPassword }) {
   }
   const user = await passwordAccount(email);
   if (!user) throw badRequest('Invalid or expired code');
-  await admin.auth().updateUser(user.firebaseUid, { password: newPassword });
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash: await hashPassword(newPassword), failedLogins: 0, lockedUntil: null },
+  });
   // Sign out everywhere: existing sessions used the old password.
-  await admin.auth().revokeRefreshTokens(user.firebaseUid);
+  await revokeAllSessions(user.id);
 }

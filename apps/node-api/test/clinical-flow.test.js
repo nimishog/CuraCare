@@ -86,7 +86,7 @@ describe('intake questionnaire', () => {
     const r = await t.api(`/api/provider/sessions/${session.id}`, { token: doctor.token });
     assert.equal(r.status, 200);
     assert.ok(r.data.session.structuredAiData.chief_complaint);
-    assert.doesNotMatch(JSON.stringify(r.json), /firebaseUid/);
+    assert.doesNotMatch(JSON.stringify(r.json), /passwordHash|tokenHash/);
   });
 
   test('verifying creates an embedded medical record and closes the session', async () => {

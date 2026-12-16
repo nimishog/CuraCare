@@ -1,9 +1,10 @@
 import express from 'express';
 import { validate } from '../middleware/validate.js';
-import { firebaseAuthMiddleware } from '../middleware/authMiddleware.js';
+import { authenticate } from '../middleware/authMiddleware.js';
 import { authLimiter, otpSendLimiter } from '../middleware/rateLimit.js';
 import {
   emailBody,
+  loginBody,
   doctorRegisterBody,
   patientVerifyBody,
   patientRegisterBody,
@@ -15,7 +16,10 @@ import auth from '../controllers/authController.js';
 
 const router = express.Router();
 
-// Doctor registration (login is done client-side with Firebase email/password)
+// Email + password sign-in (doctors, hospital admins, admins). Returns a session token.
+router.post('/login', authLimiter, validate({ body: loginBody }), auth.login);
+
+// Doctor registration
 router.post('/doctor/send-registration-otp', otpSendLimiter, validate({ body: emailBody }), auth.sendDoctorRegistrationOTP);
 router.post('/doctor/register', authLimiter, validate({ body: doctorRegisterBody }), auth.registerDoctor);
 
@@ -30,7 +34,7 @@ router.post('/password/reset', authLimiter, validate({ body: resetPasswordBody }
 
 router.post('/resend-otp', otpSendLimiter, validate({ body: resendBody }), auth.resendOTP);
 
-router.get('/me', firebaseAuthMiddleware, auth.getMe);
-router.post('/logout', firebaseAuthMiddleware, auth.logout);
+router.get('/me', authenticate, auth.getMe);
+router.post('/logout', authenticate, auth.logout);
 
 export default router;

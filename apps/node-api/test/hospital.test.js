@@ -2,7 +2,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import { emulatorSignIn, eventually, startTestApi, unique } from './support/helpers.js';
+import { eventually, startTestApi, unique } from './support/helpers.js';
 
 let t;
 let admin;
@@ -26,7 +26,7 @@ before(async () => {
   assert.equal(created.status, 201, JSON.stringify(created.json));
   await t.api('/api/auth/password/forgot', { method: 'POST', body: { email } });
   await t.api('/api/auth/password/reset', { method: 'POST', body: { email, otpCode: t.otp(email), newPassword: 'Hospital1A' } });
-  hospAdmin = { email, token: await emulatorSignIn('accounts:signInWithPassword', { email, password: 'Hospital1A' }) };
+  hospAdmin = { email, token: await t.login(email, 'Hospital1A') };
 
   // Activity at both hospitals: an emergency at each.
   for (const [fac, name] of [[home, 'Home Patient'], [other, 'Other Patient']]) {

@@ -8,7 +8,6 @@
     ".": "./src/index.js"
   },
   "peerDependencies": {
-    "firebase": "^12",
     "react": "^18 || ^19"
   }
 }

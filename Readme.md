@@ -49,7 +49,6 @@ flowchart LR
         hospitalweb["hospital-web<br/>operations · doctors · departments"]
     end
 
-    firebase["Firebase Auth<br/>ID tokens (JWT)"]
 
     subgraph aws["AWS (scales to zero)"]
         api["API Lambda<br/>Express · Function URL"]
@@ -73,8 +72,7 @@ flowchart LR
     admin --> adminweb
     hadmin --> hospitalweb
 
-    vercel -- "sign in" --> firebase
-    vercel -- "HTTPS + ID token" --> api
+    vercel -- "HTTPS + session token" --> api
     vercel -. "live alerts (WebSocket)" .- wsapi
     wsapi --> wsfn
 
@@ -93,7 +91,7 @@ flow) and the monorepo layout are in [docs/architecture.md](docs/architecture.md
 
 | Layer | Implementation |
 |---|---|
-| Identity | Firebase Auth. Patients use passwordless email codes (custom tokens); doctors, hospital admins and admins use email + password, with **forgot password** by emailed code (resetting signs out every session). The API verifies the ID token on every request and reads the **role from the database**, never from the client. |
+| Identity | Built into the API, with no outside auth provider. Patients sign in with a 6-digit emailed code; doctors, hospital admins and admins use email + password (scrypt hashes, account lockout after 10 wrong passwords), with **forgot password** by emailed code (resetting signs out every session). Each sign-in creates a server-side session: the browser holds a random token, Postgres stores only its SHA-256, and signing out deletes it. The API reads the **role from the database** on every request, never from the client. |
 | Roles | `PATIENT` (own records), `DOCTOR` (clinical work at their hospitals), `HOSPITAL_ADMIN` (one hospital's operations: assigns doctors to and closes its emergencies, approves its doctors, manages its departments; no patient identities), `ADMIN` (platform, read-only aggregates). |
 | Database isolation | PostgreSQL **row-level security** (`FORCE ROW LEVEL SECURITY`). Each request runs with `app.role` / `app.patient_id` set, so a patient can only ever read their own rows, even if a route has a bug. Hospital admins (`app.hospital_id`) see only their hospital's sessions, alerts and visits, never patient profiles. Admins are read-only. |
 | RAG | Each `MedicalRecord` stores a 768-d Gemini embedding (`pgvector`, HNSW cosine index). Chat embeds the question, runs the vector search **through the caller's RLS context**, and asks Gemini to answer only from the retrieved records, with citations. |
@@ -134,10 +132,8 @@ npm run stack:logs               # follow all logs (Ctrl+C stops following, not 
 npm run stack:down               # stop everything (~1s)
 ```
 
-`stack:up` starts the Firebase Auth emulator (:9099), the AI service (:8001), the
-API (:5000 + `/ws`) and the four portals (:5180–5183). PostgreSQL must already be running.
-Emulator accounts are saved to `.dev/emulator-data` on `stack:down` and restored
-on the next `stack:up`. Logs live in `.dev/logs/`.
+`stack:up` starts the AI service (:8001), the API (:5000 + `/ws`) and the four
+portals (:5180–5183). PostgreSQL must already be running. Logs live in `.dev/logs/`.
 
 Demo accounts (`npm run seed:demo`):
 
@@ -161,9 +157,13 @@ Demo accounts (`npm run seed:demo`):
 - **Doctors** register in the provider portal. They need approval from the
   platform admin (Admin → Doctors) or their hospital's admin (Hospital → Doctors).
 - **Hospital admins** are created by the platform admin (Admin → Facilities →
-  *Add a hospital admin*). The account starts with a random password: the new
+  *Add a hospital admin*). The account starts without a password: the new
   admin opens the hospital panel and uses **Forgot password?** to set their own.
-- **Platform admins** are created with `npm run create-admin -- <email> <password>`.
+- **Platform admins** are created with `npm run create-admin -- <email> <password>`
+  (run it again for an existing admin to set a new password).
+- **Ten wrong passwords in a row** lock an account for 15 minutes
+  (`LOGIN_MAX_FAILED`, `LOGIN_LOCK_MINUTES`); a password reset unlocks it.
+  Sessions end after 14 days without use (`SESSION_TTL_DAYS`).
 - **Hospital admins control their hospital's emergencies**: assign or reassign an
   open emergency to an active doctor at the hospital (the doctor is alerted live
   and automatic escalation stops), or close it with the action taken (the patient
@@ -173,6 +173,14 @@ Demo accounts (`npm run seed:demo`):
 - **Forgot password** (provider, hospital and admin sign-in pages) emails a code.
   The response is identical whether or not the account exists, the code is
   single-use, and a reset signs the account out everywhere.
+
+**Upgrading from the Firebase version** (before December 2026): the migration
+keeps every account, but passwords lived in Firebase and can't be carried over.
+Doctors and hospital admins use **Forgot password?** once; platform admins are
+recreated with `npm run create-admin`. Patients are unaffected (they use email
+codes). `npm run seed:demo` sets `Demo@1234` on demo accounts that have no
+password. Firebase settings (`FIREBASE_*`, `VITE_FIREBASE_*`) are no longer read
+and can be deleted.
 
 ### OTP email (Gmail)
 
@@ -205,8 +213,6 @@ cd infra && sam deploy
 ```
 
 The stack outputs `ApiUrl` and `WebSocketUrl`; the portals need both.
-Production needs a real Firebase project: create a service account (Project
-settings → Service accounts) and enable the Email/Password provider.
 
 ### 3. Frontends: Vercel
 
@@ -216,18 +222,16 @@ Vercel detects the Turborepo. Set these environment variables in each project:
 
 ```
 VITE_API_URL=<ApiUrl>          VITE_WS_URL=<WebSocketUrl>
-VITE_FIREBASE_API_KEY=…  VITE_FIREBASE_AUTH_DOMAIN=…  VITE_FIREBASE_PROJECT_ID=…  VITE_FIREBASE_APP_ID=…
 VITE_CITIZEN_URL / VITE_PROVIDER_URL / VITE_ADMIN_URL / VITE_HOSPITAL_URL = the four Vercel URLs
 ```
 
-Do not set `VITE_FIREBASE_AUTH_EMULATOR_URL` in production. Then put the three
-Vercel URLs in the SAM `FrontendUrls` parameter (CORS) and redeploy.
+Then put the four Vercel URLs in the SAM `FrontendUrls` parameter (CORS) and redeploy.
 
 ## Tests
 
 | Suite | What it covers | Command |
 |---|---|---|
-| API (76 tests) | OTP sign-in and abuse limits, doctor approval, token revocation, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
+| API (86 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
 | AI service (31 tests) | Schemas, emergency keywords, question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
 | Browser (23 tests) | Landing page (desktop and mobile), passwordless sign-in, provider queue and patient search, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
 | Live AI (16 tests) | The real Gemini/Groq APIs (costs tokens) | `cd apps/ai-service && .venv/bin/python -m pytest -m live` |
@@ -237,7 +241,7 @@ changed it locally, set `E2E_DEMO_PASSWORD` (or `E2E_DOCTOR_PASSWORD` / `E2E_ADM
 `E2E_DEMO_PASSWORD='…' npm run test:e2e`.
 
 `npm test` at the root runs the API and AI suites. The API tests use their own
-`curacare_test` database, the Firebase emulator, and a deterministic stub AI
+`curacare_test` database and a deterministic stub AI
 (`apps/node-api/test/support/stubAi.js`), so they are free and repeatable. OTP
 codes are captured by a test-only outbox (`NODE_ENV=test` / `EMAIL_OUTBOX_FILE`),
 which the API refuses to enable in production. Put local overrides (e.g. your
@@ -250,11 +254,11 @@ Browser tests need Chromium's system libraries: `npx playwright install --with-d
 ```bash
 docker compose up --build              # real AI (needs keys in apps/ai-service/.env)
 AI_SERVICE_URL=http://ai-stub:8001 docker compose --profile stub up --build   # no API keys
-docker compose down                    # add -v to delete the database and emulator data
+docker compose down                    # add -v to delete the database
 ```
 
-This runs Postgres + pgvector, the Firebase emulator, a one-shot `db-init`
-(migrations, RLS role, seed and demo data), the AI service, the API and the three
+This runs Postgres + pgvector, a one-shot `db-init`
+(migrations, RLS role, seed and demo data), the AI service, the API and the four
 portals (nginx) on the same ports as `stack:up`, so stop that first. The images
 are:
 
@@ -263,10 +267,9 @@ are:
 | API (non-root, no secrets baked in) | `apps/node-api/Dockerfile` (`tools` target: migrations and seeding) | ~530 MB |
 | AI service | `apps/ai-service/Dockerfile` | ~300 MB |
 | Portal (nginx, SPA routing, security headers) | `docker/web.Dockerfile --build-arg APP=citizen-web` | ~75 MB |
-| Firebase emulator (development only) | `docker/firebase-emulator.Dockerfile` | — |
 
 Production uses Lambda (below); the API and AI images also run on any container
-platform (ECS, Cloud Run, Fly.io) with a managed Postgres and a real Firebase project.
+platform (ECS, Cloud Run, Fly.io) with a managed Postgres.
 
 ## CI/CD (GitHub Actions)
 
@@ -295,7 +298,6 @@ One-time setup:
 | Secrets | Variables |
 |---|---|
 | `DATABASE_URL` (Neon pooled), `DATABASE_MIGRATION_URL` (Neon direct) | `AWS_DEPLOY_ROLE_ARN` (output of step 1), `AWS_REGION`, `STACK_NAME` |
-| `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | `FIREBASE_PROJECT_ID`, `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_APP_ID` |
 | `GEMINI_API_KEY`, `GROQ_API_KEY`, `INTERNAL_API_KEY` (random, `openssl rand -hex 32`) | `FRONTEND_URLS` (the 4 portal URLs, comma-separated), `CITIZEN_URL`, `PROVIDER_URL`, `ADMIN_URL`, `HOSPITAL_URL` |
 | `SMTP_USER`, `SMTP_PASS` (Gmail App Password) | |
 | `VERCEL_TOKEN` | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_CITIZEN`, `VERCEL_PROJECT_ID_PROVIDER`, `VERCEL_PROJECT_ID_ADMIN`, `VERCEL_PROJECT_ID_HOSPITAL` |
@@ -305,6 +307,7 @@ Git integration instead, leave it unset.
 
 ## Security notes
 
-- Never set `FIREBASE_AUTH_EMULATOR_HOST` or `DOCTOR_AUTO_APPROVE=true` in production; the API refuses to start if you do.
+- Never set `DOCTOR_AUTO_APPROVE=true` or `EMAIL_OUTBOX_FILE` in production; the API refuses to start if you do.
+- Passwords are hashed with scrypt; session tokens are random 256-bit values, stored only as SHA-256 hashes and only readable by the API's internal (`system`) database context.
 - The AI service requires the shared `INTERNAL_API_KEY`, and browsers never call it.
 - In production, new doctors stay inactive until an admin approves them in the admin portal.

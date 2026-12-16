@@ -27,16 +27,12 @@ const env = {
     .map((s) => s.trim())
     .filter(Boolean),
 
-  firebase: {
-    projectId: process.env.FIREBASE_PROJECT_ID,
-    clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-    // .env files store the private key with literal "\n" sequences.
-    privateKey: process.env.FIREBASE_PRIVATE_KEY
-      ? process.env.FIREBASE_PRIVATE_KEY.trim().replace(/^["']|["']$/g, '').replace(/\\n/g, '\n')
-      : undefined,
-    // When set (e.g. "localhost:9099"), the Admin SDK talks to the local
-    // Firebase Auth emulator and no service-account credentials are needed.
-    authEmulatorHost: process.env.FIREBASE_AUTH_EMULATOR_HOST,
+  auth: {
+    // A session ends after this many days without use (sliding expiry).
+    sessionTtlDays: int(process.env.SESSION_TTL_DAYS, 14),
+    // Wrong passwords in a row before an account is locked for lockMinutes.
+    maxFailedLogins: int(process.env.LOGIN_MAX_FAILED, 10),
+    lockMinutes: int(process.env.LOGIN_LOCK_MINUTES, 15),
   },
 
   // Running inside AWS Lambda (set automatically by the runtime)
@@ -97,20 +93,8 @@ const env = {
   },
 };
 
-const required = [['DATABASE_URL', env.databaseUrl], ['FIREBASE_PROJECT_ID', env.firebase.projectId]];
-if (!env.firebase.authEmulatorHost) {
-  required.push(
-    ['FIREBASE_CLIENT_EMAIL', env.firebase.clientEmail],
-    ['FIREBASE_PRIVATE_KEY', env.firebase.privateKey],
-  );
-}
+const required = [['DATABASE_URL', env.databaseUrl]];
 
-if (env.isProduction && env.firebase.authEmulatorHost) {
-  // The emulator accepts unsigned tokens: running it in production would let
-  // anyone impersonate any user.
-  console.error('[env] FIREBASE_AUTH_EMULATOR_HOST must not be set in production.');
-  process.exit(1);
-}
 if (env.isProduction && process.env.EMAIL_OUTBOX_FILE) {
   console.error('[env] EMAIL_OUTBOX_FILE is a test-only setting and must not be set in production.');
   process.exit(1);

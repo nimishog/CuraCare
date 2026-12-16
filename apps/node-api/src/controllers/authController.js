@@ -7,6 +7,11 @@ const otpSent = (res) =>
   res.status(200).json({ success: true, message: 'Verification code sent' });
 
 export default {
+  login: handle(async (req, res) => {
+    const data = await authService.login(req.body.email, req.body.password);
+    return res.status(200).json({ success: true, data });
+  }),
+
   sendDoctorRegistrationOTP: handle(async (req, res) => {
     await authService.sendDoctorRegistrationOTP(req.body.email, req.ip);
     return otpSent(res);
@@ -53,7 +58,7 @@ export default {
   }),
 
   logout: handle(async (req, res) => {
-    await authService.logout(req.user.firebaseUid);
+    await authService.logout(req.sessionId);
     return res.status(200).json({ success: true, message: 'Logged out successfully' });
   }),
 };

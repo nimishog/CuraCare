@@ -10,7 +10,6 @@
     "dev": "turbo run dev --parallel",
     "build": "turbo run build",
     "lint": "turbo run lint",
-    "emulators": "firebase emulators:start --only auth --project demo-curacare",
     "build:lambda": "npm run build:lambda --workspace @curacare/node-api && bash apps/ai-service/scripts/build_lambda.sh",
     "stack:up": "bash scripts/stack.sh up",
     "stack:down": "bash scripts/stack.sh down",
@@ -23,7 +22,6 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
-    "firebase-tools": "^15.0.0",
     "turbo": "^2.3.0"
   },
   "packageManager": "npm@11.17.0",

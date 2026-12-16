@@ -6,7 +6,7 @@
 #   npm run stack:status   show what is running
 #   npm run stack:logs     follow all logs (Ctrl+C stops following, not the stack)
 #
-# Services: Firebase Auth emulator :9099, AI service :8001, API :5000 (+ /ws),
+# Services: AI service :8001, API :5000 (+ /ws),
 # citizen :5180, provider :5181, admin :5182, hospital :5183. PostgreSQL must already be running.
 set -uo pipefail
 
@@ -16,7 +16,6 @@ mkdir -p "$RUN/logs" "$RUN/pids"
 
 # name|port|working dir|command
 SERVICES=(
-  "emulator|9099|$ROOT|npx firebase emulators:start --only auth --project demo-curacare --export-on-exit=.dev/emulator-data EMULATOR_IMPORT"
   "ai|8001|$ROOT/apps/ai-service|.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload"
   "api|5000|$ROOT/apps/node-api|node --watch src/server.js"
   "citizen|5180|$ROOT/apps/citizen-web|npx vite"
@@ -51,17 +50,11 @@ up() {
       echo "• $name already running on :$port"
       continue
     fi
-    # Restore emulator accounts saved by the last `down` (exported on exit).
-    if [ -f "$RUN/emulator-data/firebase-export-metadata.json" ]; then
-      cmd="${cmd/EMULATOR_IMPORT/--import=.dev/emulator-data}"
-    else
-      cmd="${cmd/EMULATOR_IMPORT/}"
-    fi
     # setsid: own process group, so `down` can stop child processes too
     # `setsid` must itself be the background job so $! is the new session/group leader.
     (cd "$dir" || exit 1; setsid bash -c "exec $cmd" </dev/null >"$RUN/logs/$name.log" 2>&1 & echo $! >"$RUN/pids/$name.pid")
-    # The API needs the emulator and the AI service; start them first.
-    if [ "$name" = "emulator" ] || [ "$name" = "ai" ]; then
+    # The API needs the AI service; start it first.
+    if [ "$name" = "ai" ]; then
       wait_for "$name" "$port" 60 || { red "✗ $name failed to start, see .dev/logs/$name.log"; tail -5 "$RUN/logs/$name.log"; exit 1; }
     fi
     echo "• started $name"
@@ -84,8 +77,7 @@ up() {
 }
 
 down() {
-  # 1. Signal every service's process group at once (they shut down in parallel;
-  #    the emulator saves its accounts to .dev/emulator-data on the way out).
+  # 1. Signal every service's process group at once (they shut down in parallel).
   for svc in "${SERVICES[@]}"; do
     IFS='|' read -r name port _ _ <<<"$svc"
     pidfile="$RUN/pids/$name.pid"
@@ -106,7 +98,7 @@ down() {
 
   # 3. Safety net: dev processes of this repo whose pidfile was lost (e.g. a
   #    `node --watch` parent that would keep respawning the API).
-  for pid in $(pgrep -f "node --watch src/server.js|vite|uvicorn app.main:app|firebase emulators:start" 2>/dev/null); do
+  for pid in $(pgrep -f "node --watch src/server.js|vite|uvicorn app.main:app" 2>/dev/null); do
     case "$(readlink "/proc/$pid/cwd" 2>/dev/null)" in
       "$ROOT"|"$ROOT"/apps/*) kill -TERM "$pid" 2>/dev/null ;;
     esac

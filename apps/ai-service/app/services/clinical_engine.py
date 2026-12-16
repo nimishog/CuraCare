@@ -27,7 +27,7 @@ class ClinicalEngine:
             return EmergencyResult(
                 is_emergency=True,
                 flagged_reason=f"Critical symptoms detected: {', '.join(triggered_keywords)}",
-                action="STOP automated intake, alert hospital staff via Firebase, initiate human assessment."
+                action="STOP automated intake, alert hospital staff, initiate human assessment."
             )
         
         return EmergencyResult(

@@ -1,6 +1,6 @@
 import express from 'express';
 import { validate } from '../middleware/validate.js';
-import { firebaseAuthMiddleware } from '../middleware/authMiddleware.js';
+import { authenticate } from '../middleware/authMiddleware.js';
 import { authorizeRole } from '../middleware/roleMiddleware.js';
 import { idParams } from '../schemas/common.js';
 import {
@@ -20,7 +20,7 @@ import * as admin from '../controllers/adminController.js';
 const router = express.Router();
 
 // Admin accounts are created with `npm run create-admin`.
-router.use(firebaseAuthMiddleware, authorizeRole('ADMIN'));
+router.use(authenticate, authorizeRole('ADMIN'));
 
 router.get('/analytics/overview', admin.analyticsOverview);
 router.get('/analytics/facilities', admin.facilityMetrics);

@@ -27,23 +27,43 @@ enum SessionStatus {
 }
 
 model User {
-  id            String          @id @default(uuid())
-  firebaseUid   String          @unique
-  loginId       String          @unique // D_100001 / P_100001
+  id            String    @id @default(uuid())
+  loginId       String    @unique // D_100001 / P_100001
   role          Role
-  isActive      Boolean         @default(true)
-  emailVerified Boolean         @default(false)
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  // Sign-in email of password accounts (doctors, hospital admins, admins).
+  // Patients sign in with an emailed code instead and have no password.
+  email         String?   @unique
+  passwordHash  String? // scrypt, see src/utils/password.js
+  failedLogins  Int       @default(0)
+  lockedUntil   DateTime?
+  isActive      Boolean   @default(true)
+  emailVerified Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
   deletedAt     DateTime?
 
   doctorProfile        DoctorProfile?
   patientProfile       PatientProfile?
   hospitalAdminProfile HospitalAdminProfile?
+  authSessions         AuthSession[]
 
-  @@index([firebaseUid])
   @@index([loginId])
   @@index([emailVerified])
+}
+
+// A signed-in browser. The client holds a random token; only its SHA-256 is
+// stored, so a database leak does not leak usable sessions. Deleting the row
+// signs that browser out.
+model AuthSession {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model DoctorProfile {

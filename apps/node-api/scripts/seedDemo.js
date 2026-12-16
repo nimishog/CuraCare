@@ -1,52 +1,45 @@
 // Demo data for local development and screenshots. Idempotent.
-// Usage: npm run seed:demo   (needs `npm run seed` first; Firebase emulator or real project)
+// Usage: npm run seed:demo   (needs `npm run seed` first)
 //
 //   Admin     demo.admin@example.com    / Demo@1234   (admin portal)
 //   Hospital  demo.hospital@example.com / Demo@1234   (hospital panel, CuraCare City Hospital)
 //   Doctor    demo.doctor@example.com   / Demo@1234   (provider portal, General Medicine)
 //   Doctor    demo.gastro@example.com   / Demo@1234   (provider portal, Gastroenterology)
 //   Patient   demo.patient@example.com  (citizen portal; sign in with an email code)
-import admin from '../src/config/firebase.js';
 import { systemPrisma as prisma, basePrisma } from '../src/config/prisma.js';
 import { createWithLoginId } from '../src/utils/idGenerator.js';
+import { hashPassword } from '../src/utils/password.js';
 import { embedRecord } from '../src/services/ragService.js';
 
 const PASSWORD = 'Demo@1234';
 const daysAgo = (d, h = 10) => new Date(Date.now() - d * 86_400_000 - h * 3_600_000);
 
-async function firebaseUser(email, password, displayName) {
-  try {
-    return await admin.auth().getUserByEmail(email);
-  } catch {
-    return admin.auth().createUser({ email, password, displayName, emailVerified: true });
-  }
-}
-
+// Staff accounts get the demo password only if they have none yet, so a
+// password changed locally (via "Forgot password") is kept.
 async function ensureUser({ email, role, prefix, profile }) {
-  const fb = await firebaseUser(email, role === 'PATIENT' ? undefined : PASSWORD, profile?.fullName);
-  if (role === 'HOSPITAL_ADMIN') {
-    const stale = await prisma.hospitalAdminProfile.findUnique({ where: { email } });
-    if (stale) return prisma.user.update({ where: { id: stale.userId }, data: { firebaseUid: fb.uid } });
-  }
-  const existing = await prisma.user.findUnique({ where: { firebaseUid: fb.uid } });
-  if (existing) return existing;
+  const isPatient = role === 'PATIENT';
+  const profileModel = { DOCTOR: 'doctorProfile', PATIENT: 'patientProfile', HOSPITAL_ADMIN: 'hospitalAdminProfile' }[role];
 
-  // A previous emulator session may have left a profile with this email but a stale UID.
-  const profileModel = role === 'DOCTOR' ? 'doctorProfile' : role === 'PATIENT' ? 'patientProfile' : null;
-  if (profileModel) {
-    const stale = await prisma[profileModel].findUnique({ where: { email } });
-    if (stale) {
-      return prisma.user.update({ where: { id: stale.userId }, data: { firebaseUid: fb.uid } });
+  let existing = isPatient ? null : await prisma.user.findUnique({ where: { email } });
+  if (!existing && profileModel) {
+    const p = await prisma[profileModel].findUnique({ where: { email }, select: { userId: true } });
+    if (p) existing = await prisma.user.findUnique({ where: { id: p.userId } });
+  }
+  if (existing) {
+    if (!isPatient && !existing.passwordHash) {
+      return prisma.user.update({ where: { id: existing.id }, data: { email, passwordHash: await hashPassword(PASSWORD) } });
     }
+    return existing;
   }
 
+  const passwordHash = isPatient ? undefined : await hashPassword(PASSWORD);
   return createWithLoginId(prefix, (loginId) =>
     prisma.user.create({
       data: {
-        firebaseUid: fb.uid,
         loginId,
         role,
         emailVerified: true,
+        ...(!isPatient && { email, passwordHash }),
         ...(role === 'DOCTOR' && { doctorProfile: { create: { doctorId: loginId, email, ...profile } } }),
         ...(role === 'PATIENT' && { patientProfile: { create: { patientId: loginId, email, ...profile } } }),
         ...(role === 'HOSPITAL_ADMIN' && { hospitalAdminProfile: { create: { email, ...profile } } }),

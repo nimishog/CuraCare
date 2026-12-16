@@ -73,9 +73,6 @@ jobs:
       - name: sam deploy
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
-          FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           INTERNAL_API_KEY: ${{ secrets.INTERNAL_API_KEY }}
@@ -94,9 +91,6 @@ jobs:
             --parameter-overrides \
               "Stage=prod" \
               "DatabaseUrl=$DATABASE_URL" \
-              "FirebaseProjectId=$FIREBASE_PROJECT_ID" \
-              "FirebaseClientEmail=$FIREBASE_CLIENT_EMAIL" \
-              "FirebasePrivateKey=$FIREBASE_PRIVATE_KEY" \
               "GeminiApiKey=$GEMINI_API_KEY" \
               "GroqApiKey=$GROQ_API_KEY" \
               "InternalApiKey=$INTERNAL_API_KEY" \
@@ -135,10 +129,6 @@ jobs:
       # Public build-time config, kept in sync with the backend outputs
       VITE_API_URL: ${{ needs.backend.outputs.api_url }}
       VITE_WS_URL: ${{ needs.backend.outputs.ws_url }}
-      VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
-      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
-      VITE_FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-      VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
       VITE_CITIZEN_URL: ${{ vars.CITIZEN_URL }}
       VITE_PROVIDER_URL: ${{ vars.PROVIDER_URL }}
       VITE_ADMIN_URL: ${{ vars.ADMIN_URL }}
