@@ -118,8 +118,8 @@ jobs:
   frontends:
     name: Portal (${{ matrix.app }})
     needs: backend
-    # Skipped until Vercel is configured; alternatively use Vercel's Git integration.
-    if: vars.VERCEL_ORG_ID != ''
+    # Skipped (in its first step) until Vercel is configured. Environment variables
+    # such as VERCEL_ORG_ID are not visible to a job-level `if`, only inside the job.
     runs-on: ubuntu-latest
     environment: production
     strategy:
@@ -145,14 +145,25 @@ jobs:
       VITE_ADMIN_URL: ${{ vars.ADMIN_URL }}
       VITE_HOSPITAL_URL: ${{ vars.HOSPITAL_URL }}
     steps:
+      - name: Vercel configured?
+        id: vercel
+        run: |
+          if [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else echo "Vercel is not configured (VERCEL_ORG_ID / project ID): skipping ${{ matrix.app }}."; fi
       - uses: actions/checkout@v4
+        if: steps.vercel.outputs.enabled == 'true'
         with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
       - uses: actions/setup-node@v4
+        if: steps.vercel.outputs.enabled == 'true'
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
-      - run: npm install --global vercel@latest
-      - run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
-      - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
-      - run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+      - if: steps.vercel.outputs.enabled == 'true'
+        run: npm install --global vercel@latest
+      - if: steps.vercel.outputs.enabled == 'true'
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+      - if: steps.vercel.outputs.enabled == 'true'
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+      - if: steps.vercel.outputs.enabled == 'true'
+        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
 
   smoke:
     name: Smoke test
