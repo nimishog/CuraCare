@@ -24,9 +24,17 @@ Parameters:
     AllowedValues: ['true', 'false']
     Default: 'true'
     Description: Set to false if the account already has the GitHub OIDC provider
+  ImmutableSubjectPrefix:
+    Type: String
+    Default: ''
+    Description: >
+      For repositories using GitHub's immutable OIDC subject claims, the prefix GitHub
+      reports (gh api repos/<owner>/<repo>/actions/oidc/customization/sub -q .sub_claim_prefix),
+      e.g. repo:owner@123/Repo@456. Empty for the classic repo:owner/Repo form.
 
 Conditions:
   CreateProvider: !Equals [!Ref CreateOidcProvider, 'true']
+  HasImmutableSubject: !Not [!Equals [!Ref ImmutableSubjectPrefix, '']]
 
 Resources:
   GitHubOidcProvider:
@@ -51,7 +59,12 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubOrg}/${RepoName}:environment:production
+                # Only the `production` environment, in either subject format.
+                token.actions.githubusercontent.com:sub: !If
+                  - HasImmutableSubject
+                  - - !Sub repo:${GitHubOrg}/${RepoName}:environment:production
+                    - !Sub ${ImmutableSubjectPrefix}:environment:production
+                  - - !Sub repo:${GitHubOrg}/${RepoName}:environment:production
       Policies:
         - PolicyName: sam-deploy
           PolicyDocument:

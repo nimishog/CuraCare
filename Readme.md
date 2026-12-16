@@ -318,6 +318,7 @@ One-time setup:
 
 1. Create the deploy role:
    `aws cloudformation deploy --template-file infra/github-oidc.yaml --stack-name curacare-github-oidc --capabilities CAPABILITY_NAMED_IAM --parameter-overrides GitHubOrg=<owner> RepoName=CuraCare`.
+   Add `CreateOidcProvider=false` if the account already has the GitHub OIDC provider, and `ImmutableSubjectPrefix=$(gh api repos/<owner>/CuraCare/actions/oidc/customization/sub -q .sub_claim_prefix)` if that returns a prefix (GitHub's immutable subject claims).
    It can only be assumed by workflows in the `production` environment.
 2. In GitHub, go to Settings → Environments → **production**. Add required
    reviewers if you want to approve deploys manually, then add:
