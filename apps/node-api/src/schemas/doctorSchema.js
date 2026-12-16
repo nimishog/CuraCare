@@ -49,7 +49,7 @@ export const patientSearchQuery = z.object({ q: z.string().trim().max(120).optio
 
 export const walkInBody = z.object({
   patientId: z.string().trim().toUpperCase().regex(/^P_\d{6,}$/, 'Patient ID looks like P_100001'),
-  dateOfBirth: z.string({ required_error: 'dateOfBirth is required' }).date('dateOfBirth must be YYYY-MM-DD'),
+  dateOfBirth: z.string({ error: 'dateOfBirth is required' }).date('dateOfBirth must be YYYY-MM-DD'),
 });
 
 export const recordBody = z.object({

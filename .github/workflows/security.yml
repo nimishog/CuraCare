@@ -1,0 +1,121 @@
+name: Security
+
+# Free security checks. Gates (fail the run): secrets in git history (gitleaks)
+# and fixable HIGH/CRITICAL vulnerabilities in dependencies (Trivy). Reports
+# (results in the run summary and Security > Code scanning): npm audit,
+# pip-audit, container image scans (Trivy) and an OWASP ZAP baseline scan of
+# the portal image (same security headers as production).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '41 3 * * 1' # weekly: new advisories for unchanged code
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  security-events: write # SARIF uploads to code scanning
+
+env:
+  NODE_VERSION: 22
+  PYTHON_VERSION: '3.13'
+
+jobs:
+  secrets:
+    name: Secrets in git history (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 } # the whole history, not just this commit
+      - name: gitleaks
+        # Reviewed historical findings are listed in .gitleaksignore; anything new fails.
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest git /repo \
+            --gitleaks-ignore-path /repo/.gitleaksignore --redact --no-banner \
+            --report-format sarif --report-path /repo/gitleaks.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always() && hashFiles('gitleaks.sarif') != ''
+        with: { sarif_file: gitleaks.sarif, category: gitleaks }
+
+  dependencies:
+    name: Dependency vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '${{ env.PYTHON_VERSION }}' }
+      - name: Trivy (package-lock.json and other manifests)
+        # Gate: fixable HIGH/CRITICAL. Accepted risks, with reasons, are in .trivyignore.
+        run: |
+          docker run --rm -v "$PWD:/repo" aquasec/trivy:latest fs /repo \
+            --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --ignorefile /repo/.trivyignore --exit-code 1 --format table
+      - name: Trivy SARIF (all severities, for code scanning)
+        if: always()
+        run: |
+          docker run --rm -v "$PWD:/repo" aquasec/trivy:latest fs /repo \
+            --scanners vuln --ignorefile /repo/.trivyignore --format sarif --output /repo/trivy-fs.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always() && hashFiles('trivy-fs.sarif') != ''
+        with: { sarif_file: trivy-fs.sarif, category: trivy-dependencies }
+      - name: npm audit (production dependencies, report)
+        if: always()
+        run: |
+          { echo '### npm audit (production dependencies)'; echo '```'; npm audit --omit=dev || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: pip-audit (AI service, report)
+        if: always()
+        run: |
+          pip install --quiet pip-audit
+          { echo '### pip-audit (AI service)'; echo '```'; pip-audit -r apps/ai-service/requirements.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  images:
+    name: Container images and ZAP baseline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build API image
+        uses: docker/build-push-action@v6
+        with: { context: ., file: apps/node-api/Dockerfile, load: true, tags: 'curacare-api:scan', cache-from: type=gha, cache-to: 'type=gha,mode=max' }
+      - name: Build AI service image
+        uses: docker/build-push-action@v6
+        with: { context: apps/ai-service, load: true, tags: 'curacare-ai:scan', cache-from: type=gha, cache-to: 'type=gha,mode=max' }
+      - name: Build portal image (nginx)
+        uses: docker/build-push-action@v6
+        with: { context: ., file: docker/web.Dockerfile, build-args: APP=citizen-web, load: true, tags: 'curacare-web:scan', cache-from: type=gha, cache-to: 'type=gha,mode=max' }
+      - name: Trivy image scans (report)
+        run: |
+          for img in api ai web; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" aquasec/trivy:latest image \
+              --scanners vuln --ignore-unfixed --format sarif --output "/out/trivy-$img.sarif" "curacare-$img:scan"
+            { echo "### Trivy: curacare-$img (fixable HIGH/CRITICAL)"; echo '```';
+              docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image \
+                --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --format table --quiet "curacare-$img:scan";
+              echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: github/codeql-action/upload-sarif@v3
+        with: { sarif_file: trivy-api.sarif, category: trivy-image-api }
+      - uses: github/codeql-action/upload-sarif@v3
+        with: { sarif_file: trivy-ai.sarif, category: trivy-image-ai }
+      - uses: github/codeql-action/upload-sarif@v3
+        with: { sarif_file: trivy-web.sarif, category: trivy-image-web }
+      - name: OWASP ZAP baseline (portal served by the nginx image)
+        run: |
+          docker run -d --name web -p 8080:80 curacare-web:scan
+          timeout 30 bash -c 'until curl -sf http://localhost:8080/ >/dev/null; do sleep 1; done'
+          mkdir -p zap && chmod 777 zap
+          # -I: warnings are reported, not failures (passive scan, report only)
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://localhost:8080 -I -r zap-portal.html -w zap-portal.md || true
+          [ -f zap/zap-portal.md ] && cat zap/zap-portal.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: zap-portal-report, path: zap/, retention-days: 30 }

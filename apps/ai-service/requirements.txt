@@ -13,6 +13,7 @@ python-dotenv>=1.0
 # Tests
 pytest>=8
 pytest-asyncio>=0.24
+pytest-cov>=5
 
 # AWS Lambda adapter
 mangum>=0.19

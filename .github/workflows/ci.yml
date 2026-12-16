@@ -43,7 +43,15 @@ jobs:
           cache: pip
           cache-dependency-path: apps/ai-service/requirements.txt
       - run: pip install -r requirements.txt
-      - run: python -m pytest -m "not live" -q
+      - name: Tests with coverage (fails under 60%)
+        run: python -m pytest -m "not live" -q --cov=app --cov-report=xml --cov-report=term --cov-fail-under=60
+      - name: Coverage summary
+        if: always()
+        run: |
+          { echo '### AI service coverage'; echo; python -m coverage report --format=markdown; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: coverage-ai-service, path: apps/ai-service/coverage.xml, retention-days: 30 }
 
   api:
     name: API tests (Postgres + RLS)
@@ -62,7 +70,14 @@ jobs:
       - run: npm ci
       - name: Create test database (migrations, RLS, app role)
         run: npm run test:db --workspace @curacare/node-api
-      - run: npm test --workspace @curacare/node-api
+      - name: Tests with coverage (fails under 85% lines, 75% branches, 80% functions)
+        run: npm run test:coverage --workspace @curacare/node-api
+      - name: Coverage summary
+        if: always() && hashFiles('apps/node-api/coverage/lcov.info') != ''
+        run: node scripts/coverage-summary.mjs apps/node-api/coverage/lcov.info 'API coverage' "$PWD/apps/node-api/" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: coverage-node-api, path: apps/node-api/coverage/, retention-days: 30 }
 
   e2e:
     name: Browser tests (Playwright)
@@ -109,6 +124,27 @@ jobs:
           done
       - run: npm run test:e2e
         env: { CI: 'true' }
+      # Production builds of the four portals are being served: audit them.
+      - name: Lighthouse CI (accessibility gate, other scores reported)
+        run: npx -y @lhci/cli@0.15.x autorun --config=lighthouserc.json
+      - name: Lighthouse summary
+        if: always() && hashFiles('lighthouse-report/manifest.json') != ''
+        run: node scripts/lighthouse-summary.mjs lighthouse-report/manifest.json >> "$GITHUB_STEP_SUMMARY"
+      - name: OWASP ZAP baseline (API, report)
+        if: always()
+        run: |
+          mkdir -p zap && chmod 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://localhost:5000/api/catalog/hospitals -I -r zap-api.html -w zap-api.md || true
+          [ -f zap/zap-api.md ] && cat zap/zap-api.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-and-zap
+          path: |
+            lighthouse-report/
+            zap/
+          retention-days: 30
       - if: failure()
         run: tail -n 100 api.log ai.log
       - uses: actions/upload-artifact@v4

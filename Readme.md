@@ -292,6 +292,20 @@ tests (on failure the Playwright report is uploaded), Lambda bundles + `sam vali
 and Docker image builds + `docker compose config`. Dependabot keeps npm, pip,
 Actions and Docker base images current.
 
+**Quality and security checks** (free for a public repository):
+
+| Check | Where | Fails the run? |
+|---|---|---|
+| Test coverage (API: 85% lines / 75% branches / 80% functions; AI service: 60%) | CI | yes |
+| Lighthouse on the four portals' production builds (accessibility ≥ 90; performance and best practices reported) | CI | accessibility |
+| OWASP ZAP baseline scan of the API (CI) and of the nginx portal image (Security) | CI, Security | no (report) |
+| CodeQL static analysis, JavaScript and Python (`security-extended`) | CodeQL | findings in Security → Code scanning |
+| Secrets anywhere in git history (gitleaks; reviewed old findings in `.gitleaksignore`) | Security | yes |
+| Fixable HIGH/CRITICAL dependency vulnerabilities (Trivy; accepted risks in `.trivyignore`) | Security | yes |
+| npm audit, pip-audit, Trivy scans of the three container images | Security | no (report) |
+
+The Security and CodeQL workflows also run weekly, so new advisories are caught for unchanged code.
+
 **Deploy** (`.github/workflows/deploy.yml`) runs after CI passes on `main` (or
 manually):
 

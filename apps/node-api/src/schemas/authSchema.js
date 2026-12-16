@@ -2,24 +2,24 @@ import { z } from 'zod';
 import { email, uuid } from './common.js';
 
 const password = z
-  .string({ required_error: 'password is required' })
+  .string({ error: 'password is required' })
   .min(8, 'password must be at least 8 characters')
   .max(200, 'password must be at most 200 characters')
   .regex(/[A-Z]/, 'password must contain at least one uppercase letter')
   .regex(/[0-9]/, 'password must contain at least one number');
 
 const otpCode = z
-  .string({ required_error: 'otpCode is required' })
+  .string({ error: 'otpCode is required' })
   .regex(/^\d{6}$/, 'OTP must be 6 digits');
 
-const name = z.string({ required_error: 'fullName is required' }).trim().min(1).max(120);
+const name = z.string({ error: 'fullName is required' }).trim().min(1).max(120);
 
 export const emailBody = z.object({ email });
 
 // No strength rules here: accounts created before a rule change must still sign in.
 export const loginBody = z.object({
   email,
-  password: z.string({ required_error: 'password is required' }).min(1).max(200),
+  password: z.string({ error: 'password is required' }).min(1).max(200),
 });
 
 export const doctorRegisterBody = z.object({
@@ -27,7 +27,7 @@ export const doctorRegisterBody = z.object({
   otpCode,
   fullName: name,
   password,
-  specialization: z.string({ required_error: 'specialization is required' }).trim().min(1).max(120),
+  specialization: z.string({ error: 'specialization is required' }).trim().min(1).max(120),
   departmentIds: z.array(uuid('department ID')).max(20).default([]),
   hospitalIds: z.array(uuid('hospital ID')).max(20).default([]),
 });
@@ -38,7 +38,7 @@ export const patientRegisterBody = z.object({
   registrationToken: z.string().min(32).max(128),
   fullName: name,
   dateOfBirth: z
-    .string({ required_error: 'dateOfBirth is required' })
+    .string({ error: 'dateOfBirth is required' })
     .date('dateOfBirth must be a valid date (YYYY-MM-DD)')
     .refine((d) => new Date(d) <= new Date(), 'dateOfBirth cannot be in the future'),
   bloodType: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).optional(),

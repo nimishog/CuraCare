@@ -4,7 +4,7 @@ export const uuid = (label = 'ID') => z.string().uuid(`Invalid ${label}`);
 export const idParams = z.object({ id: uuid() });
 
 export const email = z
-  .string({ required_error: 'email is required' })
+  .string({ error: 'email is required' })
   .trim()
   .toLowerCase()
   .email('invalid email');
