@@ -45,6 +45,37 @@ rejected most clients, so it's now a parameter (default 500/1,000; 5,000/10,000
 on the load-test stack). The rest were Lambda throttles caused by the same slow,
 cross-region database calls.
 
-## Run 2: Lambda and database both in Singapore
+## Run 2: Lambda and database both in Singapore (December 2026)
 
-Pending the Singapore Lambda concurrency increase.
+Same stack and test data, with compute moved next to the database. The
+Singapore Lambda limit was raised to 400. The client round trip from the
+runner to Singapore is about 190 ms.
+
+**Smoke test:** all checks passed.
+
+**Read load, 400 req/s target, 3 min hold** (96,505 requests):
+
+| | Run 1 (cross-region) | **Run 2 (same region)** |
+|---|---|---|
+| Lambda duration p50 | 946 ms | **50 ms** (19× faster) |
+| Lambda duration p95 / p99 | 1.51 s / 2.25 s | **184 ms / 425 ms** |
+| Client latency median / p95 | 1.19 s / 1.76 s | 232 ms / 384 ms (incl. ~190 ms network) |
+| Lambda errors | 0 | **0** |
+| Throttled requests | 2,156 (2.2%) | **0** |
+| Peak concurrency | 400 (limit) | 216 (ramp-up; ≈ 25 in steady state) |
+
+**Read load, 2,000 req/s target (10,000 users, one request every 5 s), 10 min hold**
+(1.44 million requests offered):
+
+| | Value |
+|---|---|
+| Lambda errors | **0** |
+| Requests served | ~425/s, flat however much load was offered |
+| Failed requests | 76%: all 1,099,073 are Lambda **throttles** at the 400 limit |
+| Lambda duration p50 / p90 / p99 | 961 ms / 1.23 s / 1.53 s (vs 50 ms at 400 req/s) |
+
+*Finding:* the ceiling is the **database**, not Lambda. Past about 425 req/s,
+each request waits on the database (Neon free plan, 2 CU), so server time rises
+about 20× and the 400 Lambda slots fill up. A fast database would let 400 slots
+at 50 ms serve about 8,000 req/s. Next: profile the database work per request
+(pg_stat_statements), and measure the app tier with more database CPU.
