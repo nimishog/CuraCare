@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci --workspace @curacare/node-api --include-workspace-root=false
       - name: "Migrations (retried: the first connection may wake Neon's compute from zero)"
@@ -66,7 +66,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - uses: actions/setup-python@v5
         with: { python-version: '${{ env.PYTHON_VERSION }}' }
@@ -153,7 +153,7 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.vercel.outputs.enabled == 'true'
         with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.vercel.outputs.enabled == 'true'
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - if: steps.vercel.outputs.enabled == 'true'
