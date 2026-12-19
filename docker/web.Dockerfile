@@ -29,7 +29,7 @@ ENV VITE_API_URL=${VITE_API_URL} VITE_WS_URL=${VITE_WS_URL} \
     VITE_HOSPITAL_URL=${VITE_HOSPITAL_URL}
 RUN cd apps/${APP} && npx vite build
 
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:1.29-alpine AS runtime
 ARG APP=citizen-web
 # Security fixes for the Alpine packages (e.g. OpenSSL, brotli) since the base image was built.
 RUN apk upgrade --no-cache
