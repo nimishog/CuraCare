@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { systemPrisma as db } from '../config/prisma.js';
+import { basePrisma, systemPrisma as db } from '../config/prisma.js';
 import env from '../config/env.js';
 
 // Server-side sessions. The browser holds a random 256-bit token; Postgres
@@ -36,20 +36,9 @@ export async function createSession(userId) {
  */
 export async function findSession(token) {
   if (typeof token !== 'string' || !token.startsWith(TOKEN_PREFIX) || token.length > 100) return null;
-  // Runs on every request, so it's one joined query. (Prisma's `include` would
-  // send a separate SELECT for the session, the user and each role profile.)
-  const [row] = await db.tx((tx) => tx.$queryRaw`
-    SELECT s."id" AS "sessionId", s."expiresAt",
-           u."id", u."loginId", u."role"::text AS "role", u."email", u."isActive", u."deletedAt",
-           d."id" AS "doctorProfileId", d."doctorId", d."isActive" AS "doctorActive",
-           p."id" AS "patientProfileId", p."patientId",
-           h."id" AS "hospitalAdminProfileId", h."hospitalId"
-    FROM "AuthSession" s
-    JOIN "User" u ON u."id" = s."userId"
-    LEFT JOIN "DoctorProfile" d ON d."userId" = u."id"
-    LEFT JOIN "PatientProfile" p ON p."userId" = u."id"
-    LEFT JOIN "HospitalAdminProfile" h ON h."userId" = u."id"
-    WHERE s."tokenHash" = ${hashToken(token)}`);
+  // Runs on every request: one statement, and the function's plan is cached per
+  // database connection (see migration 20261219120000_auth_session_function).
+  const [row] = await basePrisma.$queryRaw`SELECT * FROM app_auth_session(${hashToken(token)})`;
   if (!row) return null;
   const session = {
     id: row.sessionId,

@@ -102,6 +102,15 @@ describe('database-level isolation (curacare_app role)', () => {
     assert.ok(asSystem[0].n > 0);
   });
 
+  test('the session-lookup function restores the caller\'s RLS context', async () => {
+    const pid = await profileId(alice.email);
+    const rows = await asContext({ role: 'patient', patientId: pid }, `
+      SELECT (SELECT COUNT(*) FROM app_auth_session('no-such-hash'))::int AS found,
+             current_setting('app.role', true) AS role_after,
+             (SELECT COUNT(*) FROM "AuthSession")::int AS sessions_visible`);
+    assert.deepEqual(rows[0], { found: 0, role_after: 'patient', sessions_visible: 0 });
+  });
+
   test('sign-in sessions are invisible to every role except system', async () => {
     const pid = await profileId(alice.email);
     for (const ctx of [{ role: 'patient', patientId: pid }, { role: 'doctor' }, { role: 'admin' }, { role: 'hospital_admin' }]) {
