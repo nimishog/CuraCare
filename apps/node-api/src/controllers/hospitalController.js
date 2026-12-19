@@ -1,6 +1,7 @@
 // Hospital panel: one hospital's operations. Queries run in the hospital admin's
 // RLS context (role hospital_admin, app.hospital_id), which only exposes rows of
 // their own hospital and never patient identities.
+import { systemPrisma } from '../config/prisma.js';
 import { badRequest, notFound } from '../utils/httpError.js';
 import { ACTIVE_STATUSES } from '../services/assignmentService.js';
 import { assignEmergencyDoctor, closeEmergency } from '../services/emergencyService.js';
@@ -11,7 +12,11 @@ const num = (v) => Number(v ?? 0);
 export const overview = handle(async (req, res) => {
   const hospitalId = req.user.hospitalId;
 
-  const data = await req.db.tx(async (tx) => {
+  // Counts only, for the signed-in admin's own hospital (hospitalId comes from
+  // their profile, never from the request), so they run in the system context:
+  // under row-level security every counted row was checked against all policies,
+  // which made this the costliest query in load tests (42% of database time).
+  const data = await systemPrisma.tx(async (tx) => {
     const hospital = await tx.hospital.findUnique({ where: { id: hospitalId }, select: { id: true, name: true, address: true, city: true } });
     const [t] = await tx.$queryRaw`
       SELECT

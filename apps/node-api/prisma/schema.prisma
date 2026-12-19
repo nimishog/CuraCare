@@ -249,6 +249,7 @@ model MedicalRecord {
   @@index([patientId, visitDate])
   @@index([doctorId])
   @@index([hospitalId])
+  @@index([hospitalId, createdAt])
 }
 
 model IntakeSession {
@@ -277,6 +278,7 @@ model IntakeSession {
   @@index([patientId])
   @@index([doctorId])
   @@index([hospitalId])
+  @@index([hospitalId, status])
   @@index([departmentId])
   @@index([status])
 }
