@@ -1,7 +1,7 @@
 # CuraCare AI Engine dependencies (floors, tested on Python 3.12-3.14)
 fastapi>=0.115
 uvicorn[standard]>=0.32
-pydantic>=2.10
+pydantic>=2.14.4
 pydantic-settings>=2.6
 python-multipart>=0.0.12
 groq>=0.15
