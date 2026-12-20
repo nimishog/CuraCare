@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
       - uses: actions/setup-node@v4
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
@@ -64,7 +64,7 @@ jobs:
       STACK_NAME: ${{ vars.STACK_NAME || 'curacare-prod' }}
       AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
       - uses: actions/setup-node@v4
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
@@ -150,7 +150,7 @@ jobs:
         run: |
           if [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT"
           else echo "Vercel is not configured (VERCEL_ORG_ID / project ID): skipping ${{ matrix.app }}."; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.vercel.outputs.enabled == 'true'
         with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
       - uses: actions/setup-node@v4

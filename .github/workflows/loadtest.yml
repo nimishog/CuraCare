@@ -75,7 +75,7 @@ jobs:
       VPC_SUBNETS: ${{ inputs.database == 'external' && vars.LOADTEST_VPC_SUBNETS || '' }}
       VPC_SG: ${{ inputs.database == 'external' && vars.LOADTEST_VPC_SG || '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - uses: aws-actions/configure-aws-credentials@v4
