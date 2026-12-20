@@ -116,6 +116,6 @@ jobs:
           docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable \
             zap-baseline.py -t http://localhost:8080 -I -r zap-portal.html -w zap-portal.md || true
           if [ -f zap/zap-portal.md ]; then cat zap/zap-portal.md >> "$GITHUB_STEP_SUMMARY"; else echo "ZAP produced no report this run (see the log above)" >> "$GITHUB_STEP_SUMMARY"; fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: zap-portal-report, path: zap/, retention-days: 30 }

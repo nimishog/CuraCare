@@ -49,7 +49,7 @@ jobs:
         if: always()
         run: |
           { echo '### AI service coverage'; echo; python -m coverage report --format=markdown; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: coverage-ai-service, path: apps/ai-service/coverage.xml, retention-days: 30 }
 
@@ -75,7 +75,7 @@ jobs:
       - name: Coverage summary
         if: always() && hashFiles('apps/node-api/coverage/lcov.info') != ''
         run: node scripts/coverage-summary.mjs apps/node-api/coverage/lcov.info 'API coverage' "$PWD/apps/node-api/" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: coverage-node-api, path: apps/node-api/coverage/, retention-days: 30 }
 
@@ -137,7 +137,7 @@ jobs:
           docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable \
             zap-baseline.py -t http://localhost:5000/api/catalog/hospitals -I -r zap-api.html -w zap-api.md || true
           if [ -f zap/zap-api.md ]; then cat zap/zap-api.md >> "$GITHUB_STEP_SUMMARY"; else echo "ZAP produced no report this run (see the log above)" >> "$GITHUB_STEP_SUMMARY"; fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: lighthouse-and-zap
@@ -147,7 +147,7 @@ jobs:
           retention-days: 30
       - if: failure()
         run: tail -n 100 api.log ai.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
