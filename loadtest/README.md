@@ -30,7 +30,7 @@
    - secret `APP_DB_PASSWORD` (`openssl rand -hex 24`), the same one production uses;
    - variable `NEON_PROJECT_ID` (Neon → Project settings);
    - optionally `NEON_DATABASE` (default `neondb`) and `NEON_OWNER_ROLE` (default `neondb_owner`).
-3. **AWS Service Quotas → Lambda → Concurrent executions.** New accounts can start at 10. Request at least 500 for the 2,000 req/s test; the request is free but can take a day.
+3. **AWS Service Quotas → Lambda → Concurrent executions.** New accounts can start at 10. Ask for at least 1,000 for the 2,000 req/s test; the request is free but can take a day. With 400, Run 4 reached 2,000 req/s but 0.5% of requests were throttled: from a runner in the US, each request holds an instance for most of the ~200 ms round trip.
 4. **AWS Budgets.** Create a $10 monthly budget with an email alert. The first two budgets are free.
 
 ### Run
@@ -55,7 +55,9 @@
 default, about $0.94/hour in Singapore) behind RDS Proxy (about $0.18/hour). RDS Proxy is
 reachable only inside its VPC, so the API function joins that VPC for the test.
 
-1. `aws cloudformation create-stack --stack-name curacare-loadtest-rds --template-body file://infra/loadtest-db.yaml --capabilities CAPABILITY_IAM --parameters …`
+1. If the account has never used RDS, create its service-linked role first (the proxy needs it):
+   `aws iam create-service-linked-role --aws-service-name rds.amazonaws.com`.
+   Then `aws cloudformation create-stack --stack-name curacare-loadtest-rds --template-body file://infra/loadtest-db.yaml --capabilities CAPABILITY_IAM --parameters …`
    with the default VPC, its subnets, a random `MasterPassword` and `AppDbPassword` = the
    `APP_DB_PASSWORD` secret (the proxy signs in as `curacare_app`). About 15–20 minutes.
 2. In the `production` environment set the secret `LOADTEST_EXTERNAL_DB_URL` =
@@ -66,14 +68,18 @@ reachable only inside its VPC, so the API function joins that VPC for the test.
    the instance directly; Lambda connects through the proxy over TLS. Without a NAT gateway the
    API function has no internet access in the VPC, so only `read-load.js` and `smoke.js` apply.
    The deploy role needs `ec2:DescribeSubnets`, `ec2:DescribeSecurityGroups` and
-   `ec2:DescribeVpcs` (in `infra/github-oidc.yaml`) to put a function in a VPC.
+   `ec2:DescribeVpcs` to put a function in a VPC. They are in `infra/github-oidc.yaml`;
+   redeploy that stack (`aws cloudformation deploy --stack-name curacare-github-oidc
+   --template-file infra/github-oidc.yaml --capabilities CAPABILITY_NAMED_IAM`, region
+   `ap-south-1`) if your role predates them. Otherwise, deploy the stack with the SAM CLI
+   yourself, as Run 4 did (`infra/template.yaml` with the same `VpcConfig` the workflow adds).
 4. Afterwards: **destroy**, delete the `curacare-loadtest-rds` stack (the API function's network
    interfaces can take about 20 minutes to be released, holding up the security groups), and
    remove the secret and variables.
 
 Each run puts a results table on the run page and keeps `summary.json` as an artifact for 30 days. While the stack exists and nobody is testing it, it costs nothing: everything scales to zero.
 
-**Reading latency from a GitHub runner.** GitHub's runners are in the US, so every request includes a round trip of about 200 ms to `ap-south-1`. For **server-side** latency, use the Lambda *Duration* metric in CloudWatch, which has p50/p95/p99 statistics; that's the number to put on a resume. For clean client-side numbers, run the same k6 commands from a small EC2 instance in the same region instead ("Manual runs" below). A `c7i.xlarge` costs about $0.18/hour on demand and less as a Spot instance.
+**Reading latency from a GitHub runner.** GitHub's runners are in the US, so every request includes a round trip of about 200 ms to Singapore (`ap-southeast-1`). For **server-side** latency, use the Lambda *Duration* metric in CloudWatch, which has p50/p95/p99 statistics; that's the number to put on a resume. For clean client-side numbers, run the same k6 commands from a small EC2 instance in the same region instead ("Manual runs" below). A `c7i.xlarge` costs about $0.18/hour on demand and less as a Spot instance.
 
 **Approximate cost of the whole series** (steps 2–8, about 3 million requests):
 - Lambda and API Gateway: a few dollars at most, much of it within the free tier;
@@ -109,7 +115,7 @@ While the test data exists, the load-test hospital shows up in the public hospit
 1. **Raise the per-IP rate limit.** The API allows 300 requests per minute per client IP, counted separately in each Lambda instance, and the test sends thousands per second from a few IPs. Set the GitHub variable `API_RATE_LIMIT_PER_MINUTE` (for example `1000000`) and redeploy, or pass `ApiRateLimitPerMinute=1000000` to `sam deploy`. **Set it back to 300 afterwards.**
 2. **Check the AWS Lambda concurrency quota.** Open Service Quotas → AWS Lambda → *Concurrent executions*. New accounts can start far below 1,000. Concurrency needed ≈ requests per second × response time in seconds, for example 2,000 × 0.15 s ≈ 300.
 3. **Check Neon.** The free tier's small compute will probably be the first limit. To measure the application rather than the plan, raise the compute size or the autoscaling maximum for the duration of the test.
-4. **The load generator.** 2,000 req/s and 10,000 sockets need a machine with at least 4 vCPUs and 8 GB of RAM in the same region as the API, for example an EC2 `c7i.xlarge` in `ap-south-1`. A laptop on home internet mostly measures the laptop. k6 reports `dropped_iterations` when it can't keep up. Alternatively, run on k6 Cloud with `k6 cloud run`.
+4. **The load generator.** 2,000 req/s and 10,000 sockets need a machine with at least 4 vCPUs and 8 GB of RAM in the same region as the API, for example an EC2 `c7i.xlarge` in `ap-southeast-1`. A laptop on home internet mostly measures the laptop. k6 reports `dropped_iterations` when it can't keep up. Alternatively, run on k6 Cloud with `k6 cloud run`.
 
 Load-testing your own AWS resources needs no permission from AWS. Simulated DDoS attacks are a different matter and are not what these tests do.
 

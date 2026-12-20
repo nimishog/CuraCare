@@ -1,9 +1,10 @@
 # Findings in git history, reviewed. CI fails on any new leak (gitleaks).
 #
-# gcp-api-key: the Firebase web API key of the old Firebase project (ayudoot-c2656),
-#   committed before the switch to API-managed sessions. Revoked: the project was
-#   deleted in December 2026 (the app no longer uses Firebase). The EmailJS keys that
-#   were also committed (not detected by gitleaks) were rotated, and EmailJS removed.
+# gcp-api-key: a Google web API key of the former sign-in provider's project
+#   (ayudoot-c2656), committed before the switch to API-managed sessions. Revoked:
+#   the project was deleted in December 2026. The EmailJS keys that were also
+#   committed (not detected by gitleaks) were rotated, and EmailJS removed.
+#   (The fingerprints below must name the old file paths exactly.)
 # private-key: false positive, a string comparison with "-----BEGIN PRIVATE KEY-----"
 #   in a removed debug script; no key was ever committed.
 3a0a6231d9acc4299da941e41268b4d4d2d7f4e7:curacare-frontend/src/firebase.js:gcp-api-key:5

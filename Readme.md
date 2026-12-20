@@ -190,14 +190,6 @@ Demo accounts (`npm run seed:demo`):
   The response is identical whether or not the account exists, the code is
   single-use, and a reset signs the account out everywhere.
 
-**Upgrading from the Firebase version** (before December 2026): the migration
-keeps every account, but passwords lived in Firebase and can't be carried over.
-Doctors and hospital admins use **Forgot password?** once; platform admins are
-recreated with `npm run create-admin`. Patients are unaffected (they use email
-codes). `npm run seed:demo` sets `Demo@1234` on demo accounts that have no
-password. Firebase settings (`FIREBASE_*`, `VITE_FIREBASE_*`) are no longer read
-and can be deleted.
-
 ### OTP email (Gmail)
 
 1. Turn on 2-Step Verification for the Gmail account.
@@ -257,8 +249,8 @@ Then put the four Vercel URLs in the SAM `FrontendUrls` parameter (CORS) and red
 
 | Suite | What it covers | Command |
 |---|---|---|
-| API (105 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
-| AI service (31 tests) | Schemas, emergency keywords, question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
+| API (117 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage, the short per-instance cache), the one-statement patient pages (checked field for field against the Prisma version), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
+| AI service (33 tests) | Schemas, emergency keywords, question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
 | Browser (25 tests) | Landing page (desktop and mobile), passwordless sign-in, provider queue, patient search and walk-in verification, assistant Retry and backoff, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
 | Live AI (16 tests) | The real Gemini/Groq APIs (costs tokens) | `cd apps/ai-service && .venv/bin/python -m pytest -m live` |
 

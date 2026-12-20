@@ -1,10 +1,13 @@
 # Load test results
 
 Measured on AWS with the load-test stack (`.github/workflows/loadtest.yml`):
-the stub AI (no model calls), k6 on a GitHub-hosted runner in the US, and Neon
-Postgres (0.25–2 CU autoscaling) in **Singapore**. Client-side latency includes
-the runner's round trip to the region (about 230 ms to Mumbai, measured on
-`/health`). Server-side numbers come from the Lambda `Duration` metric.
+the stub AI (no model calls) and k6 on a GitHub-hosted runner in the US. The
+database is in **Singapore** in every run: Neon Postgres (0.25–2 CU
+autoscaling) for Runs 1–2, a temporary 8-vCPU EC2 instance for Run 3 and RDS
+behind RDS Proxy for Run 4. Client-side latency includes the runner's round
+trip to the region (about 230 ms to Mumbai, about 200 ms to Singapore,
+measured on `/health`). Server-side numbers come from the Lambda `Duration`
+metric.
 
 ## Run 1: Lambda in Mumbai, database in Singapore (December 2026)
 
@@ -138,13 +141,10 @@ Lambda errored, most likely because, without a pooler, each of up to 400
 Lambda instances held its own Postgres connection. Next steps toward 2,000
 req/s: cache the session lookup briefly, merge the sign-in check into each
 page's transaction, move the hottest reads into PL/pgSQL functions, and always
-put a pooler (PgBouncer) in front of a self-hosted database.
+put a pooler (PgBouncer) in front of a self-hosted database. (Done in
+optimisation round 2 and Run 4 below.)
 
-**Totals:** server time at 400 req/s went from 946 ms (cross-region) → 50 ms
-(same region) → 21 ms (three fixes, Neon Free) → 15 ms (8-vCPU database).
-Capacity went from ~420 → ~425 → ~670 → ~1,050 req/s.
-
-## Optimisation round 2: less work per request (code, not yet measured)
+## Optimisation round 2: less work per request (December 20)
 
 Run 3 showed the database's per-request work is the limit, so this round
 removes round trips rather than adding hardware. Counted per request with the
@@ -172,14 +172,17 @@ API test harness (queries sent to Postgres, one warm-up request first):
   handles them; other instances catch up within 10 s.
 
 Fewer round trips is not the same as less database CPU (BEGIN and COMMIT are
-cheap; planning was the expensive part), so the capacity gain needs a load test:
-Run 4 below.
+cheap; planning was the expensive part), so the capacity gain was measured
+separately: Run 4 below.
 
 ## Run 4: RDS + RDS Proxy, all five fixes: 2,000 req/s reached (December 20)
 
 A temporary RDS for PostgreSQL 17 `db.m7g.2xlarge` (8 vCPUs, the same size as
 Run 3's EC2) behind **RDS Proxy**, in Singapore, created by
-`infra/loadtest-db.yaml`. The API function ran in the VPC to reach the proxy.
+`infra/loadtest-db.yaml`. The API function ran in the VPC to reach the proxy
+(the stack was deployed with the SAM CLI from a workstation, because the
+deploy role didn't yet have the EC2 permissions for a VPC function; the
+workflow seeded the data and ran k6). Everything was deleted afterwards.
 k6 ran on a GitHub runner in the US (about 200 ms round trip), as in every run.
 
 | | Run 3: EC2, 3 fixes, no pooler | **Run 4: RDS + Proxy, 5 fixes** |
