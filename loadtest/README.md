@@ -6,7 +6,7 @@
 |---|---|---|---|
 | `smoke.js` | Every main endpoint once per role, plus WebSocket sign-in. Run after each deploy. | 1 user | none |
 | `read-load.js` | Patients, doctors and hospital admins using the portals | 10,000 users, one request every 5 s each = **2,000 req/s** | none |
-| `realtime.js` | Open WebSockets, sign-in time on the socket, **emergency alert delivery time** to doctors | 10,000 sockets, 30 emergencies/min | none (English keyword path) |
+| `realtime.js` | Open WebSockets, sign-in time on the socket, **emergency alert delivery time** to doctors | 10,000 sockets, 30 emergencies/min | none (the red-flag screen catches the test phrases before any AI call) |
 | `checkin.js` | The full AI check-in (start, answer the AI's questions) | 30 check-ins/min for 5 min | **yes**: about 120 Gemini calls/min |
 
 ## On AWS: the load-test stack (recommended)
@@ -188,10 +188,10 @@ Escalation schedules created for test emergencies fire 10 minutes later. Their a
 
 *Fixes:*
 - Patient history, the doctor's queue and the hospital overview each run their queries in one transaction (`req.db.tx`).
-- The session lookup is a single joined query (8 statements down to 4).
+- The session lookup is a single joined query (8 statements down to 4; later a single PL/pgSQL function call, see [RESULTS.md](RESULTS.md)).
 - Pool exhaustion now returns **503 with `Retry-After`** instead of 500.
 
-*Now:* one process tops out at about 400–450 req/s, limited by CPU in the single Node process rather than by database connections. About half the busy CPU goes to Prisma's query engine. On Lambda each instance handles one request at a time and AWS adds instances, so the remaining production limits are Lambda concurrency and Neon's compute.
+*After these fixes:* one process tops out at about 400–450 req/s, limited by CPU in the single Node process rather than by database connections. About half the busy CPU goes to Prisma's query engine. On Lambda each instance handles one request at a time and AWS adds instances, so the remaining production limits are Lambda concurrency and Neon's compute.
 
 *Doctor-scoped row-level security (added later):* doctors' rules check `DoctorPatient` with inline `EXISTS` subqueries. Helper SQL functions would have run as a separate query for each row a scan touches, which took doctor search from 49 ms to 164 ms. Inline, search takes 15 ms. Keeping `PatientProfile`'s rule to one indexed lookup matters too: every request's session lookup joins that table, and Postgres plans every rule on it whatever the role (planning 0.87 ms with a nested check-in rule, 0.30 ms without). Steady runs afterwards: 400 req/s with no errors and a p95 of 22 ms; 500 req/s with no errors. Runs on this WSL laptop vary a lot (one 300 req/s run stalled for seconds), so compare medians of several runs.
 

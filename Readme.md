@@ -6,23 +6,19 @@ AI-prepared clinical summary and live emergency alerts. Hospitals run their
 operations from a hospital panel, and administrators see regional analytics.
 Citizens can ask questions about their own records with a RAG assistant.
 
-| Portal | For | Local URL |
-|---|---|---|
-| Citizen | Patients: check-in, medical history, records assistant | http://localhost:5180 |
-| Provider | Doctors: review queue, emergencies, patient records | http://localhost:5181 |
-| Admin | Platform administrators: regional analytics, facilities, approvals | http://localhost:5182 |
-| Hospital | Hospital administrators: one hospital's operations, doctors, departments | http://localhost:5183 |
-
 ## Live demo
 
-| Portal | URL | Demo sign-in |
+| Portal | For | Demo sign-in |
 |---|---|---|
-| Patients | https://curacare-citizen.vercel.app | Sign up with your own email (a 6-digit code is emailed) |
-| Doctors | https://curacare-provider.vercel.app | `demo.doctor@example.com` / `Demo@1234` (review queue with a live emergency) |
-| Hospital panel | https://curacare-hospital.vercel.app | `demo.hospital@example.com` / `Demo@1234` |
-| Admin | https://curacare-admin.vercel.app | `demo.admin@example.com` / `Demo@1234` (read-only: every page, no changes) |
+| [Patients](https://curacare-citizen.vercel.app) | Check-in, medical history, records assistant | Sign up with your own email (a 6-digit code is emailed) |
+| [Doctors](https://curacare-provider.vercel.app) | Review queue, emergencies, patient records | `demo.doctor@example.com` / `Demo@1234` (review queue with a live emergency) |
+| [Hospital panel](https://curacare-hospital.vercel.app) | One hospital's operations, doctors, departments | `demo.hospital@example.com` / `Demo@1234` |
+| [Admin](https://curacare-admin.vercel.app) | Regional analytics, facilities, doctor approvals | `demo.admin@example.com` / `Demo@1234` (read-only: every page, no changes) |
 
-Each staff sign-in page shows its demo account, with a **Use demo account** button that fills it in. The demo admin is read-only: the API refuses its changes (`readOnly` on the user, checked on every admin write) and the portal disables its forms.
+Each staff sign-in page shows its demo account, with a **Use demo account**
+button that fills it in. The demo admin is read-only: the API refuses its
+changes (`readOnly` on the user, checked on every admin write) and the portal
+disables its forms.
 
 This is a demo with synthetic data: please don't enter real health
 information. The demo doctor sees check-ins assigned to them, including yours
@@ -108,8 +104,8 @@ flow) and the monorepo layout are in [docs/architecture.md](docs/architecture.md
 | Layer | Implementation |
 |---|---|
 | Identity | Built into the API, with no outside auth provider. Patients sign in with a 6-digit emailed code; doctors, hospital admins and admins use email + password (scrypt hashes, account lockout after 10 wrong passwords), with **forgot password** by emailed code (resetting signs out every session). Each sign-in creates a server-side session: the browser holds a random token, Postgres stores only its SHA-256, and signing out deletes it. The API reads the **role from the database** on every request, never from the client. |
-| Roles | `PATIENT` (own records), `DOCTOR` (their own patients, wherever they practise: anyone who checked in with them, whom they've treated, or who visits as a verified walk-in), `HOSPITAL_ADMIN` (one hospital's operations: assigns doctors to and closes its emergencies, approves its doctors, manages its departments; no patient identities), `ADMIN` (platform, read-only aggregates). |
-| Database isolation | PostgreSQL **row-level security** (`FORCE ROW LEVEL SECURITY`). Each request runs with `app.role` / `app.patient_id` / `app.doctor_id` set, so a patient can only ever read their own rows, and a doctor only their own patients' profiles and records, even if a route has a bug. A doctor's patients are listed in `DoctorPatient`, filled by database triggers (a check-in assigned to them, a visit they record) or by the API (walk-in verified by patient ID + date of birth, emergency response); a doctor's connection cannot add rows to it itself. Hospital admins (`app.hospital_id`) see only their hospital's sessions, alerts and visits, never patient profiles. Admins are read-only. |
+| Roles | `PATIENT` (own records), `DOCTOR` (their own patients, wherever they practise: anyone who checked in with them, whom they've treated, or who visits as a verified walk-in), `HOSPITAL_ADMIN` (one hospital's operations: assigns doctors to and closes its emergencies, approves its doctors, manages its departments; no patient identities), `ADMIN` (platform: aggregate analytics, facilities and hospital admins, doctor approvals; never patient identities). |
+| Database isolation | PostgreSQL **row-level security** (`FORCE ROW LEVEL SECURITY`). Each request runs with `app.role` / `app.patient_id` / `app.doctor_id` set, so a patient can only ever read their own rows, and a doctor only their own patients' profiles and records, even if a route has a bug. A doctor's patients are listed in `DoctorPatient`, filled by database triggers (a check-in assigned to them, a visit they record) or by the API (walk-in verified by patient ID + date of birth, emergency response); a doctor's connection cannot add rows to it itself. Hospital admins (`app.hospital_id`) see only their hospital's sessions, alerts and visits, never patient profiles. The admin database role is read-only: admin changes (facilities, approvals) go through API actions that write in the internal `system` context. |
 | RAG | Each `MedicalRecord` stores a 768-d Gemini embedding (`pgvector`, HNSW cosine index). Chat embeds the question, runs the vector search **through the caller's RLS context**, and asks Gemini to answer only from the retrieved records, with citations. |
 | Realtime | API Gateway WebSocket API on AWS and a `/ws` endpoint locally (same protocol). Connections live in Postgres. |
 | Emergency screen | Every answer is screened before any LLM call (`apps/ai-service/app/services/clinical_engine.py`). Each red flag has several phrasings ("chest pain", "pain in my chest", "can't breathe", "passed out"). A mention negated in its own clause ("no chest pain", "denies shortness of breath, fainting or seizures") is ignored, while "not sure if it's chest pain" and "can't stop vomiting blood" still count. When unsure it flags, so a human sees the case; the Gemini turn can also raise an emergency the screen misses. |
@@ -126,7 +122,7 @@ Proxy or VPC.
 
 ## Local development
 
-Prerequisites: Node 20+, Python 3.12+, PostgreSQL 15+ with `pgvector`.
+Prerequisites: Node 20.19+ (22 matches production), Python 3.12+ (3.13 matches production), PostgreSQL 15+ with `pgvector`.
 
 ```bash
 npm install                                   # all workspaces
@@ -316,7 +312,8 @@ platform (ECS, Cloud Run, Fly.io) with a managed Postgres.
 parallel: portal builds, AI tests, API tests against Postgres + pgvector, browser
 tests (on failure the Playwright report is uploaded), Lambda bundles + `sam validate --lint`,
 and Docker image builds + `docker compose config`. Dependabot keeps npm, pip,
-Actions and Docker base images current.
+Actions and Docker base images current; the Node and Python images follow the
+Lambda runtimes (Node 22, Python 3.13), so it skips their major upgrades.
 
 **Quality and security checks** (free for a public repository):
 
@@ -366,4 +363,5 @@ Git integration instead, leave it unset.
 - Passwords are hashed with scrypt; session tokens are random 256-bit values, stored only as SHA-256 hashes and only readable by the API's internal (`system`) database context.
 - The AI service requires the shared `INTERNAL_API_KEY`, and browsers never call it.
 - AI-backed requests are capped per user per UTC day (`AI_DAILY_LIMIT_PATIENT` 100, `AI_DAILY_LIMIT_DOCTOR` 300) and for the whole platform (`AI_DAILY_LIMIT_TOTAL`, SAM `AiDailyLimitTotal`, default 5,000). The counters live in Postgres, so they hold across Lambda instances. Also set an AWS Budgets alert.
-- In production, new doctors stay inactive until an admin approves them in the admin portal.
+- In production, new doctors stay inactive until the platform admin or their hospital's admin approves them.
+- The public demo admin is read-only (`User.readOnly`): the admin API refuses every change from it. Never publish the password of an admin without that flag.

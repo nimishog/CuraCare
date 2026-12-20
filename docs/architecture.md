@@ -108,7 +108,8 @@ sequenceDiagram
 
     P->>A: answer "severe chest pain since an hour"
     A->>AI: process intake
-    AI-->>A: emergency (keyword or AI triage)
+    Note over AI: red-flag screen first (phrasings,<br/>negation), then Gemini triage
+    AI-->>A: emergency (screen or AI triage)
     A->>DB: session ESCALATED, create alert
     A->>WS: push emergency_alert
     WS-->>D: alert on the review queue
@@ -146,5 +147,5 @@ sequenceDiagram
 | `patient` | Own rows (`app.patient_id`) | Read/write own profile, sessions, records |
 | `doctor` | Their patients (`app.doctor_id`) | Profiles and full history of patients in `DoctorPatient` (check-in assigned to them, visit they recorded, verified walk-in, emergency they responded to). Check-ins waiting in their hospital/department queue and emergencies at their hospital are visible, but not the patient's profile or history until they take the case. New visits only as themselves, for their patients. They cannot add `DoctorPatient` rows directly: only triggers and the `system` context do |
 | `hospital_admin` | One hospital (`app.hospital_id`) | **Read-only** sessions, alerts and visits of that hospital; no patient profiles. Assigning/closing emergencies goes through API actions that verify ownership via this view, then write in the `system` context |
-| `admin` | Platform | Read-only, aggregates only in the UI |
+| `admin` | Platform | Read-only; the UI shows aggregates only. Facility changes and doctor approvals go through API actions that write in the `system` context, and accounts with `User.readOnly` (the public demo admin) are refused those |
 | `system` | Internal jobs (auth, assignment, escalation, OTP) | Full |

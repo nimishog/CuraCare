@@ -27,7 +27,7 @@
     "db:init": "node scripts/dbInit.js"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=20.19"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.9.1",
