@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '@curacare/sdk';
 import { Alert, Badge, Button, DataTable, PageHeader, cn, formatDate } from '@curacare/ui';
@@ -13,10 +13,16 @@ export default function Doctors({ readOnly = false }) {
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
 
+  // Only the latest request may fill the table: switching filters quickly must
+  // not let a slower, earlier response (another filter's list) land last.
+  const latest = useRef(0);
   const load = useCallback(() => {
-    api(`/api/admin/doctors?status=${filter}&limit=100`).then((d) => setDoctors(d.doctors)).catch((e) => setError(e.message));
+    const request = ++latest.current;
+    api(`/api/admin/doctors?status=${filter}&limit=100`)
+      .then((d) => { if (request === latest.current) setDoctors(d.doctors); })
+      .catch((e) => { if (request === latest.current) setError(e.message); });
   }, [filter]);
-  useEffect(load, [load]);
+  useEffect(() => { setDoctors(null); load(); }, [load]); // "Loading…" while a new filter loads
 
   const setActive = async (d, isActive) => {
     setBusyId(d.id);
