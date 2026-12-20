@@ -172,4 +172,48 @@ API test harness (queries sent to Postgres, one warm-up request first):
   handles them; other instances catch up within 10 s.
 
 Fewer round trips is not the same as less database CPU (BEGIN and COMMIT are
-cheap; planning was the expensive part), so the capacity gain needs a load test.
+cheap; planning was the expensive part), so the capacity gain needs a load test:
+Run 4 below.
+
+## Run 4: RDS + RDS Proxy, all five fixes: 2,000 req/s reached (December 20)
+
+A temporary RDS for PostgreSQL 17 `db.m7g.2xlarge` (8 vCPUs, the same size as
+Run 3's EC2) behind **RDS Proxy**, in Singapore, created by
+`infra/loadtest-db.yaml`. The API function ran in the VPC to reach the proxy.
+k6 ran on a GitHub runner in the US (about 200 ms round trip), as in every run.
+
+| | Run 3: EC2, 3 fixes, no pooler | **Run 4: RDS + Proxy, 5 fixes** |
+|---|---|---|
+| 400 req/s: Lambda p50 / p95 / p99 | 14.6 / 57 / 382 ms | **6.6–8.2 / 47–54 / 92–143 ms**, 0 failures in 121,799 |
+| Served under 2,000 req/s offered | ~1,000–1,090/s | **~1,970–2,000/s** for the whole 10-minute hold |
+| 2,000 req/s: Lambda p50 / p95 / p99 (hold) | — | **8.7 / 57 / 198 ms** (average 21.6 ms) |
+| Failed requests at 2,000 req/s | collapse, 759 Lambda errors | **0.50%** (7,267 of 1,444,499), all Lambda throttles, 0 errors |
+| Database CPU at 2,000 req/s | at its limit | **46%** |
+| Database connections (through the proxy) | up to ~400 direct | ~115–130 |
+
+All k6 thresholds passed (failures < 1%, client p95 286 ms and p99 423 ms
+including the ~200 ms trip to the US runner).
+
+*Findings:*
+- **The database is no longer the limit.** At 2,000 req/s it ran at 46% CPU,
+  against Run 3's saturated 8 vCPUs at ~1,050 req/s: Fixes 4 and 5 roughly
+  halved the work per request, as estimated.
+- **Lambda concurrency is the new limit.** It sat at the account's limit of
+  400 throughout the hold, and every failed request was a throttle. With an
+  average duration of 21.6 ms, 2,000 req/s needs only about 45 busy
+  instances, so most of that concurrency is probably held while responses
+  travel to the distant load generator (2,000 req/s × ~0.2 s ≈ 400). A load
+  generator in Singapore, or a higher concurrency quota, should remove the
+  throttles.
+- **The proxy pinned almost every connection to a session**
+  (`DatabaseConnectionsCurrentlySessionPinned` ≈ client connections), so it
+  didn't share connections between Lambda instances. It still helped: it
+  holds connections open across cold starts and caps them, and nothing
+  collapsed the way Run 3 did without a pooler. Finding what pins (probably
+  the driver's prepared statements or the `set_config` calls) is the next step
+  before a test above 2,000 req/s.
+
+**Totals:** server time at 400 req/s went from 946 ms (cross-region) → 50 ms
+(same region) → 21 ms (three fixes, Neon Free) → 15 ms (8-vCPU database) →
+**7 ms** (five fixes, RDS + Proxy). Capacity went from ~420 → ~425 → ~670 →
+~1,050 → **~2,000 req/s**.

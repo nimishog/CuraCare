@@ -285,11 +285,13 @@ isolated, removable test accounts and `npm run loadtest:cleanup` deletes them
 (both in `apps/node-api`). See [loadtest/README.md](loadtest/README.md).
 
 **Results** ([loadtest/RESULTS.md](loadtest/RESULTS.md)): moving Lambda next to
-the database, then profiling with `pg_stat_statements` and removing query
-planning overhead caused by the row-level-security policies (session lookup as a
-PL/pgSQL function, relation joins, a cheaper hospital overview), took the server
-time at 400 req/s from **946 ms to 15 ms** (p50) and capacity from about **420
-to 1,050 req/s**. The database's per-request work is the remaining limit.
+the database, then profiling with `pg_stat_statements` and cutting per-request
+database work (cached plans instead of re-planning under the row-level-security
+policies, the busiest patient pages as one statement with the sign-in check
+folded in, a short session cache), took the server time at 400 req/s from
+**946 ms to 7 ms** (p50) and capacity from about **420 to 2,000 req/s**
+(RDS + RDS Proxy, 8 vCPUs at 46% CPU, 0.5% of requests throttled by the
+account's Lambda concurrency limit of 400 and no errors).
 
 ## Docker
 

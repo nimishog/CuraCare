@@ -1,0 +1,167 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Temporary load-test database: RDS for PostgreSQL behind RDS Proxy, for one
+  test session (about $1/hour with the default 8-vCPU instance). Delete the
+  stack afterwards. The API Lambda reaches the proxy from inside the VPC (SAM
+  parameters ApiVpcSubnetIds / ApiVpcSecurityGroupIds); the GitHub runner
+  migrates and seeds the instance directly, so the instance is public with a
+  long random password and synthetic data only. See loadtest/README.md.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: At least two subnets in different Availability Zones (the default VPC's work)
+  MasterPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 20
+    AllowedPattern: '[A-Za-z0-9]+'
+  AppDbPassword:
+    Type: String
+    NoEcho: true
+    Description: Password of the curacare_app role (the APP_DB_PASSWORD secret); the proxy signs in with it
+    AllowedPattern: '[A-Za-z0-9_-]+'
+  InstanceClass:
+    Type: String
+    Default: db.m7g.2xlarge
+  EngineVersion:
+    Type: String
+    Default: '17.12'
+
+Resources:
+  LambdaSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: CuraCare load-test API Lambda (outbound only)
+      VpcId: !Ref VpcId
+
+  ProxySecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: CuraCare load-test RDS Proxy
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref LambdaSecurityGroup
+
+  DbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: CuraCare load-test Postgres
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref ProxySecurityGroup
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          CidrIp: 0.0.0.0/0
+          Description: GitHub runner migrations and seeding (runner IPs vary)
+
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: CuraCare load test
+      SubnetIds: !Ref SubnetIds
+
+  DbParameters:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Description: CuraCare load test
+      Family: postgres17
+      Parameters:
+        # The runner connects directly with sslmode=disable (Node's TLS doesn't
+        # trust the RDS CA). Lambda's connections go through the proxy over TLS.
+        rds.force_ssl: '0'
+
+  Db:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceIdentifier: curacare-loadtest
+      Engine: postgres
+      EngineVersion: !Ref EngineVersion
+      DBInstanceClass: !Ref InstanceClass
+      AllocatedStorage: '20'
+      StorageType: gp3
+      DBName: curacare
+      MasterUsername: curacare_owner
+      MasterUserPassword: !Ref MasterPassword
+      PubliclyAccessible: true
+      MultiAZ: false
+      BackupRetentionPeriod: 0
+      DeleteAutomatedBackups: true
+      DeletionProtection: false
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      DBParameterGroupName: !Ref DbParameters
+      VPCSecurityGroups: [!Ref DbSecurityGroup]
+
+  AppSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: curacare_app sign-in for the load-test RDS Proxy
+      SecretString: !Sub '{"username":"curacare_app","password":"${AppDbPassword}"}'
+
+  ProxyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: rds.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: read-app-secret
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref AppSecret
+
+  Proxy:
+    Type: AWS::RDS::DBProxy
+    # The proxy needs RDS's service-linked role. An account's first RDS instance
+    # creates it, but not in time for a proxy created alongside: if the stack
+    # fails here, run aws iam create-service-linked-role --aws-service-name rds.amazonaws.com
+    DependsOn: Db
+    Properties:
+      DBProxyName: curacare-loadtest
+      EngineFamily: POSTGRESQL
+      RoleArn: !GetAtt ProxyRole.Arn
+      RequireTLS: true
+      IdleClientTimeout: 1800
+      VpcSubnetIds: !Ref SubnetIds
+      VpcSecurityGroupIds: [!Ref ProxySecurityGroup]
+      Auth:
+        - AuthScheme: SECRETS
+          SecretArn: !Ref AppSecret
+          IAMAuth: DISABLED
+          ClientPasswordAuthType: POSTGRES_SCRAM_SHA_256
+
+  ProxyTargets:
+    Type: AWS::RDS::DBProxyTargetGroup
+    Properties:
+      DBProxyName: !Ref Proxy
+      TargetGroupName: default
+      DBInstanceIdentifiers: [!Ref Db]
+      ConnectionPoolConfigurationInfo:
+        MaxConnectionsPercent: 90
+
+Outputs:
+  DbHost:
+    Value: !GetAtt Db.Endpoint.Address
+  ProxyHost:
+    Value: !GetAtt Proxy.Endpoint
+  LambdaSecurityGroupId:
+    Value: !Ref LambdaSecurityGroup
+  SubnetIds:
+    Value: !Join [',', !Ref SubnetIds]

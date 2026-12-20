@@ -116,6 +116,10 @@ Resources:
                 Effect: Allow
                 Action: scheduler:ListSchedules
                 Resource: '*'
+              - Sid: LambdaVpcRead # Lambda checks these when a function joins a VPC (load-test stack with RDS Proxy)
+                Effect: Allow
+                Action: [ec2:DescribeSecurityGroups, ec2:DescribeSubnets, ec2:DescribeVpcs]
+                Resource: '*'
               - Sid: FunctionRoles
                 Effect: Allow
                 Action:

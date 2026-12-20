@@ -11,6 +11,10 @@ name: Load test stack
 # Needs, in the `production` environment: the AWS deploy role (as for Deploy),
 # secrets NEON_API_KEY and APP_DB_PASSWORD, variable NEON_PROJECT_ID, and optionally
 # NEON_DATABASE (default neondb) and NEON_OWNER_ROLE (default neondb_owner).
+# With database=external and the variables LOADTEST_POOLER_HOST, LOADTEST_VPC_SUBNETS
+# and LOADTEST_VPC_SG set (outputs of infra/loadtest-db.yaml), the API function runs
+# in that VPC and connects through the pooler (RDS Proxy); the runner still migrates
+# and seeds the database directly.
 # See loadtest/README.md for the runbook.
 
 on:
@@ -67,6 +71,9 @@ jobs:
       NEON_DATABASE: ${{ vars.NEON_DATABASE || 'neondb' }}
       NEON_OWNER_ROLE: ${{ vars.NEON_OWNER_ROLE || 'neondb_owner' }}
       APP_DB_PASSWORD: ${{ secrets.APP_DB_PASSWORD }}
+      POOLER_HOST: ${{ inputs.database == 'external' && vars.LOADTEST_POOLER_HOST || '' }}
+      VPC_SUBNETS: ${{ inputs.database == 'external' && vars.LOADTEST_VPC_SUBNETS || '' }}
+      VPC_SG: ${{ inputs.database == 'external' && vars.LOADTEST_VPC_SG || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -92,8 +99,13 @@ jobs:
           EXTERNAL_DB_URL: ${{ secrets.LOADTEST_EXTERNAL_DB_URL }}
         run: |
           app=$(node -e 'const u = new URL(process.argv[1]); u.username = "curacare_app"; u.password = process.argv[2]; u.searchParams.set("connect_timeout", "30"); console.log(u.toString())' "$EXTERNAL_DB_URL" "$APP_DB_PASSWORD")
-          echo "::add-mask::$app"
-          { echo "owner_url=$EXTERNAL_DB_URL"; echo "app_url=$app"; } >> "$GITHUB_OUTPUT"
+          # Lambda's URL: through the pooler (TLS) when there is one, else the same as the runner's.
+          lambda=$app
+          if [ -n "$POOLER_HOST" ]; then
+            lambda=$(node -e 'const u = new URL(process.argv[1]); u.hostname = process.argv[2]; u.searchParams.set("sslmode", "require"); console.log(u.toString())' "$app" "$POOLER_HOST")
+          fi
+          echo "::add-mask::$app"; echo "::add-mask::$lambda"
+          { echo "owner_url=$EXTERNAL_DB_URL"; echo "app_url=$app"; echo "lambda_url=$lambda"; } >> "$GITHUB_OUTPUT"
       - name: Neon branch
         id: neon
         if: inputs.action != 'destroy' && inputs.database != 'external'
@@ -134,11 +146,26 @@ jobs:
       - name: sam deploy (stub AI, raised limits)
         if: inputs.action == 'deploy'
         env:
-          DATABASE_URL: ${{ steps.neon.outputs.app_url || steps.external.outputs.app_url }}
+          DATABASE_URL: ${{ steps.neon.outputs.app_url || steps.external.outputs.lambda_url }}
         run: |
           npm run build:lambda
+          template=infra/template.yaml
+          if [ -n "$VPC_SUBNETS" ]; then
+            # A copy of the template with the API function in the pooler's VPC. Not a template
+            # parameter: SAM would then grant every stage's function the VPC networking policy.
+            template=infra/template.loadtest.yaml
+            awk -v subnets="$VPC_SUBNETS" -v sg="$VPC_SG" '
+              { print }
+              /Timeout: 90 # AI-backed requests/ {
+                print "      VpcConfig:"
+                print "        SubnetIds: [" subnets "]"
+                print "        SecurityGroupIds: [" sg "]"
+                n++
+              }
+              END { if (n != 1) exit 1 }' infra/template.yaml > "$template"
+          fi
           sam deploy \
-            --template-file infra/template.yaml \
+            --template-file "$template" \
             --stack-name "$STACK_NAME" \
             --region "$AWS_REGION" \
             --resolve-s3 \

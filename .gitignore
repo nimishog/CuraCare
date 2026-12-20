@@ -54,3 +54,4 @@ infra/samconfig.toml
 loadtest/.data/
 loadtest/results/
 .neon
+infra/template.loadtest.yaml

@@ -46,7 +46,30 @@
 | 7 | **test**, **realtime.js** | 10,000 WebSockets + emergencies: socket sign-in time and alert delivery. |
 | 8 | **test**, **checkin.js**, `-e CHECKINS_PER_MIN=600` | The full check-in path (against the stub AI). |
 | — | any **test**, with **database: external** | Runs against an external Postgres (secret `LOADTEST_EXTERNAL_DB_URL`, owner role) instead of a Neon branch, e.g. a temporary larger database. Deploy with `database: external` first. Put a pooler (PgBouncer) in front of it: Lambda opens one connection per instance. |
+| — | **database: external** with RDS Proxy | See "RDS with RDS Proxy" below. |
 | 9 | action **destroy** | Deletes the stack, its log groups and the Neon branch. |
+
+### RDS with RDS Proxy
+
+`infra/loadtest-db.yaml` creates a temporary RDS for PostgreSQL instance (8 vCPUs by
+default, about $0.94/hour in Singapore) behind RDS Proxy (about $0.18/hour). RDS Proxy is
+reachable only inside its VPC, so the API function joins that VPC for the test.
+
+1. `aws cloudformation create-stack --stack-name curacare-loadtest-rds --template-body file://infra/loadtest-db.yaml --capabilities CAPABILITY_IAM --parameters …`
+   with the default VPC, its subnets, a random `MasterPassword` and `AppDbPassword` = the
+   `APP_DB_PASSWORD` secret (the proxy signs in as `curacare_app`). About 15–20 minutes.
+2. In the `production` environment set the secret `LOADTEST_EXTERNAL_DB_URL` =
+   `postgresql://curacare_owner:<MasterPassword>@<DbHost>:5432/curacare?sslmode=disable`, and the
+   variables `LOADTEST_POOLER_HOST` = `ProxyHost`, `LOADTEST_VPC_SUBNETS` = `SubnetIds`,
+   `LOADTEST_VPC_SG` = `LambdaSecurityGroupId` (the stack's outputs).
+3. Run **deploy** and then **test** with **database: external**. The runner migrates and seeds
+   the instance directly; Lambda connects through the proxy over TLS. Without a NAT gateway the
+   API function has no internet access in the VPC, so only `read-load.js` and `smoke.js` apply.
+   The deploy role needs `ec2:DescribeSubnets`, `ec2:DescribeSecurityGroups` and
+   `ec2:DescribeVpcs` (in `infra/github-oidc.yaml`) to put a function in a VPC.
+4. Afterwards: **destroy**, delete the `curacare-loadtest-rds` stack (the API function's network
+   interfaces can take about 20 minutes to be released, holding up the security groups), and
+   remove the secret and variables.
 
 Each run puts a results table on the run page and keeps `summary.json` as an artifact for 30 days. While the stack exists and nobody is testing it, it costs nothing: everything scales to zero.
 
