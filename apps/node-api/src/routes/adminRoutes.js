@@ -2,6 +2,7 @@ import express from 'express';
 import { validate } from '../middleware/validate.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { authorizeRole } from '../middleware/roleMiddleware.js';
+import { rejectReadOnlyWrites } from '../middleware/readOnlyMiddleware.js';
 import { idParams } from '../schemas/common.js';
 import {
   hospitalBody,
@@ -19,8 +20,9 @@ import * as admin from '../controllers/adminController.js';
 
 const router = express.Router();
 
-// Admin accounts are created with `npm run create-admin`.
-router.use(authenticate, authorizeRole('ADMIN'));
+// Admin accounts are created with `npm run create-admin`. Read-only admins (the
+// public demo account) can view everything here but change nothing.
+router.use(authenticate, authorizeRole('ADMIN'), rejectReadOnlyWrites);
 
 router.get('/analytics/overview', admin.analyticsOverview);
 router.get('/analytics/facilities', admin.facilityMetrics);

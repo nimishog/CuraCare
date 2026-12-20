@@ -86,3 +86,59 @@ describe('misc', () => {
     assert.notEqual(bad.headers.get('x-request-id'), '<script>');
   });
 });
+
+describe('read-only admin (the public demo account)', () => {
+  let viewer;
+  before(async () => { viewer = await t.createAdmin({ readOnly: true }); });
+
+  test('can open every admin page', async () => {
+    for (const path of [
+      '/api/admin/analytics/overview', '/api/admin/analytics/facilities', '/api/admin/system/health',
+      '/api/admin/hospitals', `/api/admin/hospitals/${facility.hospital.id}`, '/api/admin/departments',
+      '/api/admin/hospital-admins', '/api/admin/doctors?status=pending',
+    ]) {
+      assert.equal((await t.api(path, { token: viewer.token })).status, 200, path);
+    }
+  });
+
+  test('every change is refused and nothing is written', async () => {
+    const pending = await t.registerDoctor({ approve: false, name: 'Still Pending' });
+    const attempts = [
+      ['/api/admin/hospitals', 'POST', { name: 'Demo Vandal Hospital', address: '1 Road', city: 'Pune' }],
+      [`/api/admin/hospitals/${facility.hospital.id}`, 'PATCH', { name: 'Renamed' }],
+      [`/api/admin/hospitals/${facility.hospital.id}`, 'DELETE'],
+      ['/api/admin/departments', 'POST', { name: 'Demo Vandal Dept' }],
+      [`/api/admin/hospitals/${facility.hospital.id}/departments/${facility.department.id}`, 'DELETE'],
+      [`/api/admin/hospitals/${facility.hospital.id}/doctors/${doctor.profile.id}`, 'DELETE'],
+      [`/api/admin/hospitals/${facility.hospital.id}/admins`, 'POST', { email: 'vandal@example.com', fullName: 'Vandal' }],
+      [`/api/admin/doctors/${pending.profile.id}/status`, 'PATCH', { isActive: true }],
+    ];
+    for (const [path, method, body] of attempts) {
+      const r = await t.api(path, { method, token: viewer.token, body });
+      assert.equal(r.status, 403, `${method} ${path}`);
+      assert.match(r.json.message, /read-only demo account/);
+    }
+
+    const { systemPrisma: db } = t.prisma;
+    const hospital = await db.hospital.findUnique({ where: { id: facility.hospital.id } });
+    assert.equal(hospital.name, facility.hospital.name);
+    assert.equal(hospital.deletedAt, null);
+    assert.equal(await db.hospital.count({ where: { name: 'Demo Vandal Hospital' } }), 0);
+    assert.equal(await db.department.count({ where: { name: 'Demo Vandal Dept' } }), 0);
+    assert.equal((await db.doctorProfile.findUnique({ where: { id: pending.profile.id } })).isActive, false);
+  });
+
+  test('/auth/me tells the portal the account is read-only', async () => {
+    assert.equal((await t.api('/api/auth/me', { token: viewer.token })).data.user.readOnly, true);
+    assert.equal((await t.api('/api/auth/me', { token: admin.token })).data.user.readOnly, false);
+  });
+
+  test('the flag is read on every change, so clearing it applies at once', async () => {
+    const { systemPrisma: db } = t.prisma;
+    const other = await t.createAdmin({ readOnly: true });
+    const body = { name: `Dept ${Date.now()}` };
+    assert.equal((await t.api('/api/admin/departments', { method: 'POST', token: other.token, body })).status, 403);
+    await db.user.update({ where: { email: other.email }, data: { readOnly: false } });
+    assert.equal((await t.api('/api/admin/departments', { method: 'POST', token: other.token, body })).status, 201);
+  });
+});

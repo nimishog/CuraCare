@@ -6,6 +6,7 @@ import { Button } from './primitives.jsx';
 export const DEMO_ACCOUNTS = {
   doctor: { email: 'demo.doctor@example.com', password: 'Demo@1234' },
   hospital: { email: 'demo.hospital@example.com', password: 'Demo@1234' },
+  admin: { email: 'demo.admin@example.com', password: 'Demo@1234' }, // read-only
 };
 
 export function DemoAccountHint({ account, onUse }) {

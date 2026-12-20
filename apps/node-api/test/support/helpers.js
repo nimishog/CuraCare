@@ -79,14 +79,14 @@ export async function startTestApi() {
       return { email, password, token, profile, D_ID: reg.data.D_ID };
     },
 
-    async createAdmin() {
+    async createAdmin({ readOnly = false } = {}) {
       const { createWithLoginId } = await import('../../src/utils/idGenerator.js');
       const { hashPassword } = await import('../../src/utils/password.js');
       const email = `${unique('admin')}@example.com`;
       const password = 'Passw0rdX';
       const passwordHash = await hashPassword(password);
       await createWithLoginId('A', (loginId) =>
-        prisma.systemPrisma.user.create({ data: { loginId, role: 'ADMIN', email, passwordHash, emailVerified: true } }),
+        prisma.systemPrisma.user.create({ data: { loginId, role: 'ADMIN', email, passwordHash, emailVerified: true, readOnly } }),
       );
       return { email, password, token: await ctx.login(email, password) };
     },

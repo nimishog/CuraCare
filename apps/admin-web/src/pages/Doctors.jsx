@@ -5,7 +5,7 @@ import { Alert, Badge, Button, DataTable, PageHeader, cn, formatDate } from '@cu
 
 const FILTERS = ['pending', 'active', 'all'];
 
-export default function Doctors() {
+export default function Doctors({ readOnly = false }) {
   const [params, setParams] = useSearchParams();
   const filter = FILTERS.includes(params.get('status')) ? params.get('status') : 'pending';
   const setFilter = (f) => setParams({ status: f }, { replace: true });
@@ -56,8 +56,8 @@ export default function Doctors() {
           {
             key: 'actions', header: '', className: 'text-right',
             render: (d) => d.isActive
-              ? <Button size="sm" variant="secondary" loading={busyId === d.id} onClick={() => setActive(d, false)}>Deactivate</Button>
-              : <Button size="sm" loading={busyId === d.id} onClick={() => setActive(d, true)}>Approve</Button>,
+              ? <Button size="sm" variant="secondary" disabled={readOnly} loading={busyId === d.id} onClick={() => setActive(d, false)}>Deactivate</Button>
+              : <Button size="sm" disabled={readOnly} loading={busyId === d.id} onClick={() => setActive(d, true)}>Approve</Button>,
           },
         ]}
       />

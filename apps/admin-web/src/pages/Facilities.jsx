@@ -3,7 +3,7 @@ import { Link2, Plus, UserPlus } from 'lucide-react';
 import { api } from '@curacare/sdk';
 import { Alert, Badge, Button, Card, CardHeader, DataTable, Field, Input, PageHeader, Select } from '@curacare/ui';
 
-export default function Facilities() {
+export default function Facilities({ readOnly = false }) {
   const [facilities, setFacilities] = useState(null);
   const [departments, setDepartments] = useState([]);
   const [form, setForm] = useState({ name: '', address: '', city: '' });
@@ -47,17 +47,20 @@ export default function Facilities() {
         <Card>
           <CardHeader icon={Plus} title="Add a hospital" />
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => api('/api/admin/hospitals', { method: 'POST', body: form }).then(() => setForm({ name: '', address: '', city: '' })), 'Hospital created'); }}>
+            <fieldset disabled={readOnly} className="space-y-3 disabled:opacity-60">
             <Field label="Name"><Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Address"><Input required value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
               <Field label="City"><Input required value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></Field>
             </div>
             <Button type="submit" loading={busy}>Create</Button>
+            </fieldset>
           </form>
         </Card>
         <Card>
           <CardHeader icon={Link2} title="Add a department to a hospital" />
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => api(`/api/admin/hospitals/${link.hospitalId}/departments/${link.departmentId}`, { method: 'POST' }), 'Department linked'); }}>
+            <fieldset disabled={readOnly} className="space-y-3 disabled:opacity-60">
             <Field label="Hospital">
               <Select required value={link.hospitalId} onChange={(e) => setLink({ ...link, hospitalId: e.target.value })}>
                 <option value="">Select</option>
@@ -71,6 +74,7 @@ export default function Facilities() {
               </Select>
             </Field>
             <Button type="submit" loading={busy}>Link</Button>
+            </fieldset>
           </form>
         </Card>
       </div>
@@ -79,6 +83,7 @@ export default function Facilities() {
         <Card>
           <CardHeader icon={UserPlus} title="Add a hospital admin" subtitle="They manage one hospital in the hospital panel." />
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => api(`/api/admin/hospitals/${ha.hospitalId}/admins`, { method: 'POST', body: { fullName: ha.fullName, email: ha.email } }).then((r) => { setHa({ hospitalId: '', fullName: '', email: '' }); return r; }), () => 'Hospital admin created. Ask them to open the hospital panel and use "Forgot password?" to set their password.'); }}>
+            <fieldset disabled={readOnly} className="space-y-3 disabled:opacity-60">
             <Field label="Hospital">
               <Select required value={ha.hospitalId} onChange={(e) => setHa({ ...ha, hospitalId: e.target.value })}>
                 <option value="">Select</option>
@@ -90,6 +95,7 @@ export default function Facilities() {
               <Field label="Email"><Input required type="email" value={ha.email} onChange={(e) => setHa({ ...ha, email: e.target.value })} /></Field>
             </div>
             <Button type="submit" loading={busy}>Create hospital admin</Button>
+            </fieldset>
           </form>
         </Card>
         <Card>

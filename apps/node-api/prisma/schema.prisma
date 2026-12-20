@@ -37,6 +37,8 @@ model User {
   failedLogins  Int       @default(0)
   lockedUntil   DateTime?
   isActive      Boolean   @default(true)
+  // Can sign in and view, but the API refuses changes (the public demo admin).
+  readOnly      Boolean   @default(false)
   emailVerified Boolean   @default(false)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt

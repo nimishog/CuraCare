@@ -255,7 +255,8 @@ export async function getCurrentUser(user) {
     return { id: user.id, role: user.role, loginId: user.loginId, fullName: p.fullName, email: p.email, hospital: p.hospital };
   }
 
-  return { id: user.id, role: user.role, loginId: user.loginId, fullName: 'Administrator', email: user.email };
+  const { readOnly } = await prisma.user.findUnique({ where: { id: user.id }, select: { readOnly: true } });
+  return { id: user.id, role: user.role, loginId: user.loginId, fullName: 'Administrator', email: user.email, readOnly };
 }
 
 /** Signs out the current browser only. */

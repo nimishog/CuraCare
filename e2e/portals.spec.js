@@ -214,13 +214,27 @@ test.describe('doctor patient access', () => {
 });
 
 test.describe('demo accounts on the sign-in pages', () => {
-  for (const [portal, heading] of [['provider', 'Review queue'], ['hospital', 'CuraCare City Hospital']]) {
+  for (const [portal, heading] of [['provider', 'Review queue'], ['hospital', 'CuraCare City Hospital'], ['admin', 'Regional health analytics']]) {
     test(`${portal}: "Use demo account" fills the form and signs in`, async ({ page }) => {
-      await page.goto(`${URLS[portal]}/login`);
+      await page.goto(`${URLS[portal]}/${portal === 'admin' ? '' : 'login'}`);
       await page.getByRole('button', { name: 'Use demo account' }).click();
       await expect(page.getByLabel('Password', { exact: true })).not.toHaveValue('');
       await page.getByRole('button', { name: 'Sign in' }).click();
       await expect(page.getByRole('heading', { name: heading })).toBeVisible();
     });
   }
+});
+
+test('the demo admin is read-only: a banner, and the change controls are disabled', async ({ page }) => {
+  await page.goto(URLS.admin);
+  await page.getByRole('button', { name: 'Use demo account' }).click();
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText(/Read-only demo account/)).toBeVisible();
+  await page.getByRole('button', { name: 'Facilities', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Create', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Create hospital admin' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Doctors', exact: true }).click();
+  await page.getByRole('button', { name: 'all', exact: true }).click();
+  const action = page.getByRole('button', { name: /^(Approve|Deactivate)$/ }).first();
+  await expect(action).toBeDisabled();
 });

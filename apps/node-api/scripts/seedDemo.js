@@ -1,7 +1,7 @@
 // Demo data for local development and screenshots. Idempotent.
 // Usage: npm run seed:demo   (needs `npm run seed` first)
 //
-//   Admin     demo.admin@example.com    / Demo@1234   (admin portal; skipped with SEED_DEMO_ADMIN=false)
+//   Admin     demo.admin@example.com    / Demo@1234   (admin portal, read-only; skipped with SEED_DEMO_ADMIN=false)
 //   Hospital  demo.hospital@example.com / Demo@1234   (hospital panel, CuraCare City Hospital)
 //   Doctor    demo.doctor@example.com   / Demo@1234   (provider portal, General Medicine)
 //   Doctor    demo.gastro@example.com   / Demo@1234   (provider portal, Gastroenterology)
@@ -107,10 +107,12 @@ async function main() {
     (await prisma.department.findMany({ where: { name: { in: ['General Medicine', 'Gastroenterology'] } } })).map((d) => [d.name, d]),
   );
 
-  // Never in production: a platform admin with a published password. Create real
-  // admins with `npm run create-admin` instead.
+  // The demo platform admin's password is published, so it is read-only: it can
+  // view every admin page, and the API refuses its changes. Create real admins
+  // with `npm run create-admin`.
   if (process.env.SEED_DEMO_ADMIN !== 'false') {
-    await ensureUser({ email: 'demo.admin@example.com', role: 'ADMIN', prefix: 'A' });
+    const demoAdmin = await ensureUser({ email: 'demo.admin@example.com', role: 'ADMIN', prefix: 'A' });
+    await prisma.user.update({ where: { id: demoAdmin.id }, data: { readOnly: true } });
   }
   await ensureUser({ email: 'demo.hospital@example.com', role: 'HOSPITAL_ADMIN', prefix: 'H', profile: { fullName: 'Meera Kapoor', hospitalId: hospital.id } });
 
@@ -212,7 +214,7 @@ async function main() {
 main()
   .then(() => {
     console.log(`
-Admin    demo.admin@example.com   / ${PASSWORD}
+Admin    demo.admin@example.com   / ${PASSWORD}   (read-only)
 Hospital demo.hospital@example.com / ${PASSWORD}   (CuraCare City Hospital)
 Doctor   demo.doctor@example.com  / ${PASSWORD}   (General Medicine, has a queue + 1 emergency)
 Doctor   demo.gastro@example.com  / ${PASSWORD}
