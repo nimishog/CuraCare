@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 import { AnimatePresence, motion } from 'motion/react';
 import { BellRing, Building2, LayoutDashboard, LogIn, Siren, Stethoscope, X } from 'lucide-react';
 import { friendlyAuthError, requestPasswordReset, resetPassword, signInWithPassword, signOut, useRealtime, useSession } from '@curacare/sdk';
-import { Alert, AppShell, AuthLayout, Button, Field, ForgotPasswordFlow, Input, PasswordInput, Spinner } from '@curacare/ui';
+import { Alert, AppShell, AuthLayout, DEMO_ACCOUNTS, DemoAccountHint, Button, Field, ForgotPasswordFlow, Input, PasswordInput, Spinner } from '@curacare/ui';
 import Overview from './pages/Overview.jsx';
 import Emergencies from './pages/Emergencies.jsx';
 import Doctors from './pages/Doctors.jsx';
@@ -44,10 +44,11 @@ function Login({ sessionError }) {
       subtitle="Run your hospital's outpatient operations."
       footer="Hospital admin accounts are created by the CuraCare administrator. First time? Use “Forgot password?” to set yours."
     >
+      <DemoAccountHint account={DEMO_ACCOUNTS.hospital} onUse={(demo) => { setEmail(demo.email); setPassword(demo.password); setError(''); }} />
       {error && <Alert tone="danger" className="mb-4">{error}</Alert>}
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Email"><Input type="email" required autoFocus autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-        <Field label="Password"><PasswordInput required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <Field label="Email"><Input type="email" required autoFocus autoComplete="email" placeholder={DEMO_ACCOUNTS.hospital.email} value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+        <Field label="Password"><PasswordInput required autoComplete="current-password" placeholder={DEMO_ACCOUNTS.hospital.password} value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         <div className="-mt-1 text-right"><button type="button" onClick={() => setForgot(true)} className="cursor-pointer text-sm text-brand hover:underline">Forgot password?</button></div>
         <Button type="submit" size="lg" className="w-full" loading={busy} icon={LogIn}>Sign in</Button>
       </form>

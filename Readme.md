@@ -22,6 +22,8 @@ Citizens can ask questions about their own records with a RAG assistant.
 | Hospital panel | https://curacare-hospital.vercel.app | `demo.hospital@example.com` / `Demo@1234` |
 | Admin | https://curacare-admin.vercel.app | Not public |
 
+The doctor and hospital sign-in pages show their demo account, with a **Use demo account** button that fills it in.
+
 This is a demo with synthetic data: please don't enter real health
 information. The demo doctor sees check-ins assigned to them, including yours
 if you check in at a demo hospital. The backend runs on AWS Lambda in
@@ -252,7 +254,7 @@ Then put the four Vercel URLs in the SAM `FrontendUrls` parameter (CORS) and red
 |---|---|---|
 | API (117 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage, the short per-instance cache), the one-statement patient pages (checked field for field against the Prisma version), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
 | AI service (76 tests) | Schemas, red-flag screen (phrasings, negation, clause scope), question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
-| Browser (25 tests) | Landing page (desktop and mobile), passwordless sign-in, provider queue, patient search and walk-in verification, assistant Retry and backoff, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
+| Browser (27 tests) | Landing page (desktop and mobile), passwordless sign-in, demo-account sign-in, provider queue, patient search and walk-in verification, assistant Retry and backoff, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
 | Live AI (16 tests) | The real Gemini/Groq APIs (costs tokens) | `cd apps/ai-service && .venv/bin/python -m pytest -m live` |
 
 The browser tests and `npm run screenshots` sign in with the demo password `Demo@1234`. If you

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, LogIn } from 'lucide-react';
 import { api, friendlyAuthError, requestPasswordReset, resetPassword, signInWithPassword } from '@curacare/sdk';
-import { Alert, AuthLayout, Button, Field, ForgotPasswordFlow, Input, PasswordInput, OtpInput, Select } from '@curacare/ui';
+import { Alert, AuthLayout, DEMO_ACCOUNTS, DemoAccountHint, Button, Field, ForgotPasswordFlow, Input, PasswordInput, OtpInput, Select } from '@curacare/ui';
 
 export function LoginPage({ sessionError }) {
   const [email, setEmail] = useState('');
@@ -31,10 +31,11 @@ export function LoginPage({ sessionError }) {
       subtitle="Sign in to your review queue."
       footer={<>New to CuraCare? <Link to="/register" className="font-medium text-brand">Create a provider account</Link></>}
     >
+      <DemoAccountHint account={DEMO_ACCOUNTS.doctor} onUse={(demo) => { setEmail(demo.email); setPassword(demo.password); setError(''); }} />
       {error && <Alert tone="danger" className="mb-4">{error}</Alert>}
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Email"><Input type="email" required autoFocus autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-        <Field label="Password"><PasswordInput required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <Field label="Email"><Input type="email" required autoFocus autoComplete="email" placeholder={DEMO_ACCOUNTS.doctor.email} value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+        <Field label="Password"><PasswordInput required autoComplete="current-password" placeholder={DEMO_ACCOUNTS.doctor.password} value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         <div className="-mt-1 text-right"><Link to="/forgot-password" className="text-sm text-brand hover:underline">Forgot password?</Link></div>
         <Button type="submit" size="lg" className="w-full" loading={busy} icon={LogIn}>Sign in</Button>
       </form>

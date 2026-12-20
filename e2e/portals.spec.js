@@ -212,3 +212,15 @@ test.describe('doctor patient access', () => {
     await expect(page.getByText('No patient matches this patient ID and date of birth')).toBeVisible();
   });
 });
+
+test.describe('demo accounts on the sign-in pages', () => {
+  for (const [portal, heading] of [['provider', 'Review queue'], ['hospital', 'CuraCare City Hospital']]) {
+    test(`${portal}: "Use demo account" fills the form and signs in`, async ({ page }) => {
+      await page.goto(`${URLS[portal]}/login`);
+      await page.getByRole('button', { name: 'Use demo account' }).click();
+      await expect(page.getByLabel('Password', { exact: true })).not.toHaveValue('');
+      await page.getByRole('button', { name: 'Sign in' }).click();
+      await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+    });
+  }
+});

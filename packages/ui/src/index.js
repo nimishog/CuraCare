@@ -10,3 +10,4 @@ export {
 } from './data.jsx';
 export { ColumnChart, RankedBars } from './charts.jsx';
 export { ForgotPasswordFlow } from './forgotPassword.jsx';
+export { DEMO_ACCOUNTS, DemoAccountHint } from './demoAccount.jsx';
