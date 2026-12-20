@@ -39,7 +39,7 @@ jobs:
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest git /repo \
             --gitleaks-ignore-path /repo/.gitleaksignore --redact --no-banner \
             --report-format sarif --report-path /repo/gitleaks.sarif
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         if: always() && hashFiles('gitleaks.sarif') != ''
         with: { sarif_file: gitleaks.sarif, category: gitleaks }
 
@@ -63,7 +63,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo" aquasec/trivy:latest fs /repo \
             --scanners vuln --ignorefile /repo/.trivyignore --format sarif --output /repo/trivy-fs.sarif
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         if: always() && hashFiles('trivy-fs.sarif') != ''
         with: { sarif_file: trivy-fs.sarif, category: trivy-dependencies }
       - name: npm audit (production dependencies, report)
@@ -101,11 +101,11 @@ jobs:
                 --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --format table --quiet "curacare-$img:scan";
               echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           done
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         with: { sarif_file: trivy-api.sarif, category: trivy-image-api }
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         with: { sarif_file: trivy-ai.sarif, category: trivy-image-ai }
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         with: { sarif_file: trivy-web.sarif, category: trivy-image-web }
       - name: OWASP ZAP baseline (portal served by the nginx image)
         run: |
