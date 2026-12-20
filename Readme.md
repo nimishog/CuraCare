@@ -177,7 +177,9 @@ Demo accounts (`npm run seed:demo`):
   (run it again for an existing admin to set a new password).
 - **Ten wrong passwords in a row** lock an account for 15 minutes
   (`LOGIN_MAX_FAILED`, `LOGIN_LOCK_MINUTES`); a password reset unlocks it.
-  Sessions end after 14 days without use (`SESSION_TTL_DAYS`).
+  Sessions end after 14 days without use (`SESSION_TTL_DAYS`). Each API instance
+  reuses a session lookup for up to 10 seconds (`SESSION_CACHE_SECONDS`, 0 turns it off),
+  so a sign-out takes effect on other instances within that time.
 - **Hospital admins control their hospital's emergencies**: assign or reassign an
   open emergency to an active doctor at the hospital (the doctor is alerted live
   and automatic escalation stops), or close it with the action taken (the patient

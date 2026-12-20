@@ -143,3 +143,33 @@ put a pooler (PgBouncer) in front of a self-hosted database.
 **Totals:** server time at 400 req/s went from 946 ms (cross-region) → 50 ms
 (same region) → 21 ms (three fixes, Neon Free) → 15 ms (8-vCPU database).
 Capacity went from ~420 → ~425 → ~670 → ~1,050 req/s.
+
+## Optimisation round 2: less work per request (code, not yet measured)
+
+Run 3 showed the database's per-request work is the limit, so this round
+removes round trips rather than adding hardware. Counted per request with the
+API test harness (queries sent to Postgres, one warm-up request first):
+
+| Request (share of the read mix) | Before | After |
+|---|---|---|
+| Patient history (42.5%) | 7 | **1** |
+| Patient check-ins (25.5%) | 5 | **1** |
+| Patient `/auth/me` (17%) | 5 | 5 (4 when the session is cached) |
+| Doctor queue (13%) | 7 | 6 (session cached) |
+| **Weighted average** | **~6.2** | **~2.4** |
+
+- **Fix 4: sign-in folded into the page.** `app_patient_page(token_hash, page)`
+  (migration `20261220120000_patient_page_function`) checks the session and
+  builds the history or check-in list as JSON in one PL/pgSQL statement, so
+  its plans are cached per connection like the session lookup's. The page
+  queries still run under the patient's RLS context. Tests compare its output
+  field for field with the Prisma implementation it replaces.
+- **Fix 5: session cache.** Each instance reuses a session lookup for 10 s
+  (`SESSION_CACHE_SECONDS`). It mostly helps staff, who are few and repeat
+  requests on warm instances; patients' requests spread over hundreds of
+  Lambda instances and rarely hit it, which is why Fix 4 matters more.
+  Sign-out, password reset and deactivation clear it on the instance that
+  handles them; other instances catch up within 10 s.
+
+Fewer round trips is not the same as less database CPU (BEGIN and COMMIT are
+cheap; planning was the expensive part), so the capacity gain needs a load test.

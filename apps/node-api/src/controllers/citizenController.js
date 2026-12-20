@@ -108,21 +108,6 @@ export const startSession = handle(async (req, res) => {
   });
 });
 
-export const listMySessions = handle(async (req, res) => {
-  const sessions = await req.db.intakeSession.findMany({
-    where: { patientId: req.user.patientProfileId, deletedAt: null },
-    orderBy: { createdAt: 'desc' },
-    take: 20,
-    select: {
-      id: true, status: true, createdAt: true,
-      hospital: { select: { name: true } },
-      department: { select: { name: true } },
-      doctor: { select: { fullName: true } },
-    },
-  });
-  return res.status(200).json({ success: true, data: { sessions } });
-});
-
 export const getSession = handle(async (req, res) => {
   const session = await loadOwnSession(req);
   return res.status(200).json({ success: true, data: { session, currentQuestion: currentQuestion(session) } });
@@ -241,50 +226,6 @@ export const submitAnswer = handle(async (req, res) => {
 });
 
 // ---- Medical history & assistant ------------------------------------------
-
-export const getHistory = handle(async (req, res) => {
-  const patientId = req.user.patientProfileId;
-  // One transaction (one connection, one RLS context) for the whole page.
-  const [profile, records, sessions] = await req.db.tx((tx) => Promise.all([
-    tx.patientProfile.findUnique({
-      where: { id: patientId },
-      select: { patientId: true, fullName: true, email: true, dateOfBirth: true, bloodType: true, createdAt: true },
-    }),
-    tx.medicalRecord.findMany({
-      where: { patientId, deletedAt: null },
-      orderBy: { visitDate: 'desc' },
-      select: {
-        id: true, visitDate: true, diagnosis: true, treatment: true, notes: true, prescription: true,
-        doctor: { select: { fullName: true, specialization: true } },
-        hospital: { select: { name: true, city: true } },
-      },
-    }),
-    tx.intakeSession.findMany({
-      where: { patientId, deletedAt: null },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-      select: {
-        id: true, status: true, createdAt: true, structuredAiData: true,
-        hospital: { select: { name: true } },
-        department: { select: { name: true } },
-        doctor: { select: { fullName: true } },
-      },
-    }),
-  ]));
-
-  return res.status(200).json({
-    success: true,
-    data: {
-      profile,
-      records,
-      sessions: sessions.map(({ structuredAiData, ...s }) => ({
-        ...s,
-        chiefComplaint: structuredAiData?.chief_complaint ?? null,
-        summary: structuredAiData?.clinical_summary ?? null,
-      })),
-    },
-  });
-});
 
 export const chat = handle(async (req, res) => {
   const { message, history } = req.body;

@@ -3,6 +3,7 @@ import env from '../config/env.js';
 import { aiClient } from '../services/aiClient.js';
 import { emailTransportName } from '../services/emailService.js';
 import { notFound } from '../utils/httpError.js';
+import { sessionCache } from '../services/sessionCache.js';
 
 // Facility management uses the system context (hospitals/departments are not
 // patient data). Analytics use req.db (admin = read-only under RLS) and only
@@ -130,9 +131,13 @@ export const setDoctorStatus = handle(async (req, res) => {
   const doctor = await prisma.doctorProfile.update({
     where: { id: req.params.doctorId },
     data: { isActive: req.body.isActive },
-    select: { id: true, doctorId: true, fullName: true, isActive: true },
+    select: { id: true, doctorId: true, fullName: true, isActive: true, userId: true },
   });
-  return res.status(200).json({ success: true, data: { doctor } });
+  // Signed-in sessions of a deactivated doctor stop working on this instance at
+  // once (on others within the session cache's few seconds).
+  sessionCache.forgetUser(doctor.userId);
+  const { userId, ...view } = doctor;
+  return res.status(200).json({ success: true, data: { doctor: view } });
 });
 
 // ---- Doctors --------------------------------------------------------------

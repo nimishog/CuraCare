@@ -30,6 +30,9 @@ const env = {
   auth: {
     // A session ends after this many days without use (sliding expiry).
     sessionTtlDays: int(process.env.SESSION_TTL_DAYS, 14),
+    // How long an instance may reuse a session lookup (0 turns the cache off).
+    // Sign-out elsewhere takes up to this long to reach a warm instance.
+    sessionCacheSeconds: int(process.env.SESSION_CACHE_SECONDS, 10),
     // Wrong passwords in a row before an account is locked for lockMinutes.
     maxFailedLogins: int(process.env.LOGIN_MAX_FAILED, 10),
     lockMinutes: int(process.env.LOGIN_LOCK_MINUTES, 15),
