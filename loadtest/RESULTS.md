@@ -118,3 +118,28 @@ further: on 2 CU, the remaining per-request database work sets the limit.
 on the new load-test project failed with "out of memory" until autoscaling
 (0.25–2 CU) was set on the project. Production had the same default and now
 autoscales too.
+
+## Run 3: an 8-vCPU database (EC2), all three fixes (December 20)
+
+A temporary `c7g.2xlarge` (8 vCPUs, 16 GB) running `pgvector/pgvector:pg17`,
+in Singapore next to Lambda, for one session (it terminated itself afterwards).
+Direct connections: unlike Neon, there was **no connection pooler**.
+
+| | Neon Free (2 CU) | **EC2, 8 vCPUs** |
+|---|---|---|
+| 400 req/s: Lambda p50 / p95 / p99 | 21 / 64 / 184 ms | **14.6 / 57 / 382 ms**, 0 failures |
+| Served under 2,000 req/s offered | ~670/s | **~1,000–1,090/s** (steady minutes) |
+| Lambda errors | 0 | 0, then 759 in the final 2 minutes |
+
+*Findings:* four times the database CPU raised capacity by about 60%, but not
+to 2,000 req/s. Even under load the median server time was 97 ms, so the
+database was still the limit. In the final 2 minutes throughput collapsed and
+Lambda errored, most likely because, without a pooler, each of up to 400
+Lambda instances held its own Postgres connection. Next steps toward 2,000
+req/s: cache the session lookup briefly, merge the sign-in check into each
+page's transaction, move the hottest reads into PL/pgSQL functions, and always
+put a pooler (PgBouncer) in front of a self-hosted database.
+
+**Totals:** server time at 400 req/s went from 946 ms (cross-region) → 50 ms
+(same region) → 21 ms (three fixes, Neon Free) → 15 ms (8-vCPU database).
+Capacity went from ~420 → ~425 → ~670 → ~1,050 req/s.
