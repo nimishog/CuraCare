@@ -22,8 +22,8 @@ jobs:
     name: Build portals
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
       - run: npx turbo run build
@@ -36,8 +36,8 @@ jobs:
     defaults:
       run: { working-directory: apps/ai-service }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -64,8 +64,8 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s --health-retries 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
       - name: Create test database (migrations, RLS, app role)
@@ -107,8 +107,8 @@ jobs:
       VITE_ADMIN_URL: http://localhost:5182
       VITE_HOSPITAL_URL: http://localhost:5183
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
       - run: npx playwright install --with-deps chromium
@@ -158,10 +158,10 @@ jobs:
     name: Lambda bundles + SAM validation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: '${{ env.PYTHON_VERSION }}' }
       - uses: aws-actions/setup-sam@v2
         with: { use-installer: true }
@@ -176,8 +176,8 @@ jobs:
     name: Docker images
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - name: API
         uses: docker/build-push-action@v6
         with: { context: ., file: apps/node-api/Dockerfile, push: false, cache-from: type=gha, cache-to: 'type=gha,mode=max' }

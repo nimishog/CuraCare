@@ -9,9 +9,20 @@ updates:
   - package-ecosystem: pip
     directory: /apps/ai-service
     schedule: { interval: weekly }
+    ignore:
+      # google-genai requires tenacity<9.2; lift this when it allows newer.
+      - dependency-name: tenacity
+        versions: [">=9.2"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
   - package-ecosystem: docker
     directories: [/apps/node-api, /apps/ai-service, /docker]
     schedule: { interval: weekly }
+    ignore:
+      # The images match the Lambda runtimes in infra/template.yaml (nodejs22.x,
+      # python3.13). Move both together when Lambda moves.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]

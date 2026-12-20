@@ -31,9 +31,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci --workspace @curacare/node-api --include-workspace-root=false
       - name: "Migrations (retried: the first connection may wake Neon's compute from zero)"
@@ -64,15 +64,15 @@ jobs:
       STACK_NAME: ${{ vars.STACK_NAME || 'curacare-prod' }}
       AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: '${{ env.PYTHON_VERSION }}' }
       - uses: aws-actions/setup-sam@v2
         with: { use-installer: true }
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v5
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -150,10 +150,10 @@ jobs:
         run: |
           if [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT"
           else echo "Vercel is not configured (VERCEL_ORG_ID / project ID): skipping ${{ matrix.app }}."; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.vercel.outputs.enabled == 'true'
         with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.vercel.outputs.enabled == 'true'
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - if: steps.vercel.outputs.enabled == 'true'

@@ -75,10 +75,10 @@ jobs:
       VPC_SUBNETS: ${{ inputs.database == 'external' && vars.LOADTEST_VPC_SUBNETS || '' }}
       VPC_SG: ${{ inputs.database == 'external' && vars.LOADTEST_VPC_SG || '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v5
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -137,7 +137,7 @@ jobs:
           npm run db:setup-role
         env:
           DATABASE_MIGRATION_URL: ${{ steps.neon.outputs.owner_url || steps.external.outputs.owner_url }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: inputs.action == 'deploy'
         with: { python-version: '${{ env.PYTHON_VERSION }}' }
       - uses: aws-actions/setup-sam@v2

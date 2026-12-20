@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 
 // Tests get their configuration from .env.test only (never the developer's .env).
-if (process.env.NODE_ENV !== 'test') dotenv.config();
+if (process.env.NODE_ENV !== 'test') dotenv.config({ quiet: true });
 
 const int = (value, fallback) => {
   const n = parseInt(value ?? '', 10);

@@ -31,7 +31,7 @@ jobs:
     name: Secrets in git history (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 } # the whole history, not just this commit
       - name: gitleaks
         # Reviewed historical findings are listed in .gitleaksignore; anything new fails.
@@ -47,10 +47,10 @@ jobs:
     name: Dependency vulnerabilities
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}' }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: '${{ env.PYTHON_VERSION }}' }
       - name: Trivy (package-lock.json and other manifests)
         # Gate: fixable HIGH/CRITICAL. Accepted risks, with reasons, are in .trivyignore.
@@ -80,8 +80,8 @@ jobs:
     name: Container images and ZAP baseline
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - name: Build API image
         uses: docker/build-push-action@v6
         with: { context: ., file: apps/node-api/Dockerfile, load: true, tags: 'curacare-api:scan', cache-from: type=gha, cache-to: 'type=gha,mode=max' }
