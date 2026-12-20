@@ -52,3 +52,11 @@ export const resendBody = z.object({
   email,
   purpose: z.enum(['REGISTER_DOCTOR', 'PATIENT_AUTH']),
 });
+
+// Asking to become a platform admin (verified with an emailed code).
+export const adminAccessRequestBody = z.object({
+  email,
+  otpCode,
+  fullName: name,
+  reason: z.string({ error: 'reason is required' }).trim().min(10, 'Tell the admins a little more (at least 10 characters)').max(1000),
+});

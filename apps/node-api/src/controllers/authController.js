@@ -1,4 +1,5 @@
 import * as authService from '../services/authService.js';
+import * as adminAccess from '../services/adminAccessService.js';
 
 // Wraps async handlers so rejected promises reach the error handler.
 const handle = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
@@ -50,6 +51,20 @@ export default {
   resetPassword: handle(async (req, res) => {
     await authService.resetPassword(req.body);
     return res.status(200).json({ success: true, message: 'Password updated. Please sign in with your new password.' });
+  }),
+
+  sendAdminAccessCode: handle(async (req, res) => {
+    await adminAccess.sendRequestCode(req.body.email, req.ip);
+    return res.status(200).json({ success: true, message: 'Verification code sent' });
+  }),
+
+  requestAdminAccess: handle(async (req, res) => {
+    const request = await adminAccess.submitRequest(req.body, req.ip);
+    return res.status(201).json({
+      success: true,
+      message: "Request sent. The CuraCare admins will review it, and you'll get an email when they decide.",
+      data: { request },
+    });
   }),
 
   getMe: handle(async (req, res) => {

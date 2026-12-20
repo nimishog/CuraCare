@@ -42,6 +42,7 @@ const PURPOSE_TEXT = {
   REGISTER_DOCTOR: 'complete your CuraCare provider registration',
   PATIENT_AUTH: 'sign in to CuraCare',
   PASSWORD_RESET: 'reset your CuraCare password',
+  ADMIN_ACCESS: 'confirm your request for CuraCare admin access',
 };
 
 export function emailTransportName() {
@@ -96,6 +97,40 @@ export async function sendOtpEmail(to, code, purpose) {
     throw new Error('No email transport configured (set SMTP_* variables)');
   }
   console.log('[OTP][dev] %s %s code for %s: %s  (configure SMTP_* in .env to send real emails)', new Date().toISOString(), logSafe(purpose), logSafe(to), code);
+}
+
+const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+function noticeHtml(paragraphs) {
+  const rows = paragraphs
+    .map((p) => `<tr><td style="padding-top:14px;font-size:15px;line-height:1.6">${escapeHtml(p)}</td></tr>`)
+    .join('');
+  return `<!doctype html><html><body style="margin:0;background:#0b1120;font-family:Segoe UI,Arial,sans-serif">
+  <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
+  <table width="480" cellpadding="0" cellspacing="0" style="background:#111827;border-radius:16px;padding:32px;color:#e5e7eb">
+    <tr><td style="font-size:20px;font-weight:700;color:#5eead4">CuraCare</td></tr>${rows}
+  </table></td></tr></table></body></html>`;
+}
+
+/**
+ * Sends a plain notice (no code), e.g. about an admin access request. Same
+ * delivery rules as codes: captured in tests, logged for reserved domains and
+ * without SMTP outside production. Text from users is HTML-escaped.
+ */
+export async function sendNoticeEmail(to, subject, paragraphs) {
+  if (captureEmails) {
+    const message = { to, subject, text: paragraphs.join('\n\n'), sentAt: new Date().toISOString() };
+    testOutbox.push(message);
+    if (outboxFile) appendFileSync(outboxFile, `${JSON.stringify(message)}\n`);
+    return;
+  }
+  if ((!env.isProduction && isReservedDomain(to)) || (!transporter && !env.isProduction)) {
+    console.log('[Email][dev] %s to %s: %s', new Date().toISOString(), logSafe(to), logSafe(subject));
+    return;
+  }
+  if (isReservedDomain(to)) return; // never deliverable
+  if (!transporter) throw new Error('No email transport configured (set SMTP_* variables)');
+  await transporter.sendMail({ from: env.email.from, to, subject, text: paragraphs.join('\n\n'), html: noticeHtml(paragraphs) });
 }
 
 export async function verifyEmailTransport() {

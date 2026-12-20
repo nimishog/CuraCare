@@ -15,6 +15,9 @@ import {
   doctorStatusBody,
   listDoctorsQuery,
   hospitalAdminBody,
+  accessRequestsQuery,
+  rejectRequestBody,
+  adminStatusBody,
 } from '../schemas/adminSchema.js';
 import * as admin from '../controllers/adminController.js';
 
@@ -48,5 +51,12 @@ router.post('/hospitals/:id/admins', validate({ params: idParams, body: hospital
 
 router.get('/doctors', validate({ query: listDoctorsQuery }), admin.listDoctors);
 router.patch('/doctors/:doctorId/status', validate({ params: doctorParams, body: doctorStatusBody }), admin.setDoctorStatus);
+
+// Platform admins: requests to join, and revoking/restoring access.
+router.get('/access-requests', validate({ query: accessRequestsQuery }), admin.listAccessRequests);
+router.post('/access-requests/:id/approve', validate({ params: idParams }), admin.approveAccessRequest);
+router.post('/access-requests/:id/reject', validate({ params: idParams, body: rejectRequestBody }), admin.rejectAccessRequest);
+router.get('/admins', admin.listAdmins);
+router.patch('/admins/:id/status', validate({ params: idParams, body: adminStatusBody }), admin.setAdminStatus);
 
 export default router;

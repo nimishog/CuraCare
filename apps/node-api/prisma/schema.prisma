@@ -48,6 +48,8 @@ model User {
   patientProfile       PatientProfile?
   hospitalAdminProfile HospitalAdminProfile?
   authSessions         AuthSession[]
+  adminRequestsDecided AdminAccessRequest[]  @relation("AdminRequestDecidedBy")
+  adminRequestsGranted AdminAccessRequest[]  @relation("AdminRequestGrantedUser")
 
   @@index([loginId])
   @@index([emailVerified])
@@ -396,4 +398,33 @@ model HospitalAdminProfile {
   updatedAt  DateTime @updatedAt
 
   @@index([hospitalId])
+}
+
+enum AdminRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Someone asking to become a platform admin. The email is verified with a code
+// before the request is stored; a full (not read-only) admin approves or rejects
+// it. Approval creates an ADMIN account with no password: the new admin sets one
+// with "Forgot password". Only the system context can read or write this table.
+model AdminAccessRequest {
+  id           String             @id @default(uuid())
+  email        String
+  fullName     String
+  reason       String
+  status       AdminRequestStatus @default(PENDING)
+  requestIp    String?
+  createdAt    DateTime           @default(now())
+  decidedAt    DateTime?
+  decidedById  String?
+  decidedBy    User?              @relation("AdminRequestDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  decisionNote String?
+  userId       String?
+  user         User?              @relation("AdminRequestGrantedUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([email])
 }

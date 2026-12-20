@@ -3,13 +3,22 @@ import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useInView, animate } from 'motion/react';
 import { useRef } from 'react';
 import {
-  Activity, ArrowRight, BellRing, Bot, Brain, CheckCircle2, Globe2, HeartPulse, History,
-  Languages, Lock, ShieldCheck, Sparkles, Stethoscope, Timer, Zap,
+  Activity, ArrowRight, BarChart3, BellRing, Bot, Brain, Building2, CheckCircle2, Globe2, HeartPulse, History,
+  Languages, Lock, ShieldCheck, Sparkles, Stethoscope, Timer, UserRound, Zap,
 } from 'lucide-react';
 import { Button, Logo, ThemeToggle } from '@curacare/ui';
 
 const PROVIDER_URL = import.meta.env.VITE_PROVIDER_URL || 'http://localhost:5181';
 const HOSPITAL_URL = import.meta.env.VITE_HOSPITAL_URL || 'http://localhost:5183';
+const ADMIN_URL = import.meta.env.VITE_ADMIN_URL || 'http://localhost:5182';
+
+// The four portals, for the "one platform" section. The patient portal is this site.
+const PORTALS = [
+  { title: 'Patients', icon: UserRound, text: 'Check in from your phone, see your history, ask about your records.', to: '/login', action: 'Start a check-in' },
+  { title: 'Doctors', icon: Stethoscope, text: 'A review queue with AI-prepared summaries and live emergency alerts.', href: PROVIDER_URL, action: 'Open the provider portal' },
+  { title: 'Hospitals', icon: Building2, text: "Run one hospital's outpatient day: emergencies, doctors, departments.", href: HOSPITAL_URL, action: 'Open the hospital panel' },
+  { title: 'Administrators', icon: BarChart3, text: 'Regional analytics, facilities, doctor approvals and admin access.', href: ADMIN_URL, action: 'Open the admin portal' },
+];
 
 const ROTATING = ['listens to you', 'speaks your language', 'remembers your history', 'acts in an emergency'];
 
@@ -184,6 +193,7 @@ export default function Landing({ signedIn }) {
             <a href="#how" className="hover:text-fg">How it works</a>
             <a href={PROVIDER_URL} className="hover:text-fg">For doctors</a>
             <a href={HOSPITAL_URL} className="hover:text-fg">For hospitals</a>
+            <a href={ADMIN_URL} className="hover:text-fg">For administrators</a>
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <ThemeToggle />
@@ -317,6 +327,38 @@ export default function Landing({ signedIn }) {
             <p className="mt-2 text-sm text-muted">{n.label}</p>
           </motion.div>
         ))}
+      </section>
+
+      {/* portals */}
+      <section id="portals" className="mx-auto max-w-7xl px-4 pb-24 sm:px-6">
+        <motion.div variants={reveal} initial="hidden" whileInView="show" viewport={{ once: true, margin: '-80px' }} className="max-w-2xl">
+          <p className="text-sm font-semibold tracking-wide text-brand uppercase">One platform, four portals</p>
+          <h2 className="mt-2 font-display text-3xl font-bold text-fg sm:text-4xl">Everyone in the visit has their own view.</h2>
+        </motion.div>
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {PORTALS.map((portal, i) => {
+            const body = (
+              <>
+                <span className="grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-brand/20 to-accent/20 text-brand">
+                  <portal.icon className="size-6" />
+                </span>
+                <h3 className="mt-5 text-lg font-semibold text-fg">{portal.title}</h3>
+                <p className="mt-2 flex-1 text-sm leading-relaxed text-muted">{portal.text}</p>
+                <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-brand">
+                  {portal.action} <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+                </span>
+              </>
+            );
+            const className = 'group flex h-full flex-col rounded-3xl border border-line bg-surface/70 p-6 transition-colors hover:border-brand/50';
+            return (
+              <motion.div key={portal.title} variants={reveal} initial="hidden" whileInView="show" viewport={{ once: true, margin: '-60px' }} custom={i} whileHover={{ y: -6 }}>
+                {portal.to
+                  ? <Link to={cta} className={className}>{body}</Link>
+                  : <a href={portal.href} className={className}>{body}</a>}
+              </motion.div>
+            );
+          })}
+        </div>
       </section>
 
       {/* CTA */}

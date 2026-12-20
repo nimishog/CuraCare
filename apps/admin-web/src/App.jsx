@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, BarChart3, Building2, Eye, LogIn, UserCheck } from 'lucide-react';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Activity, BarChart3, Building2, Eye, LogIn, ShieldCheck, UserCheck } from 'lucide-react';
 import { friendlyAuthError, requestPasswordReset, resetPassword, signInWithPassword, signOut, useSession } from '@curacare/sdk';
 import { Alert, AppShell, AuthLayout, Button, DEMO_ACCOUNTS, DemoAccountHint, Field, ForgotPasswordFlow, Input, PasswordInput, Spinner } from '@curacare/ui';
 import Overview from './pages/Overview.jsx';
 import Facilities from './pages/Facilities.jsx';
 import Doctors from './pages/Doctors.jsx';
 import System from './pages/System.jsx';
+import Admins from './pages/Admins.jsx';
+import RequestAccess from './pages/RequestAccess.jsx';
 
 function Login({ sessionError }) {
   const [email, setEmail] = useState('');
@@ -34,7 +36,7 @@ function Login({ sessionError }) {
     );
   }
   return (
-    <AuthLayout portal="Admin" title="Administration" subtitle="Regional analytics and facility management." footer="Admin accounts are created by your CuraCare operator.">
+    <AuthLayout portal="Admin" title="Administration" subtitle="Regional analytics and facility management." footer={<>Need admin access? <Link to="/request-access" className="font-medium text-brand">Request it</Link></>}>
       <DemoAccountHint account={DEMO_ACCOUNTS.admin} onUse={(demo) => { setEmail(demo.email); setPassword(demo.password); setError(''); }} />
       {error && <Alert tone="danger" className="mb-4">{error}</Alert>}
       <form onSubmit={submit} className="space-y-4">
@@ -51,6 +53,7 @@ const NAV = [
   { id: '', label: 'Analytics', icon: BarChart3 },
   { id: 'facilities', label: 'Facilities', icon: Building2 },
   { id: 'doctors', label: 'Doctors', icon: UserCheck },
+  { id: 'admins', label: 'Admins', icon: ShieldCheck },
   { id: 'system', label: 'System', icon: Activity },
 ];
 
@@ -69,6 +72,7 @@ function Portal({ user }) {
         <Route index element={<Overview />} />
         <Route path="facilities" element={<Facilities readOnly={readOnly} />} />
         <Route path="doctors" element={<Doctors readOnly={readOnly} />} />
+        <Route path="admins" element={<Admins readOnly={readOnly} />} />
         <Route path="system" element={<System />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
@@ -79,6 +83,13 @@ function Portal({ user }) {
 export default function App() {
   const session = useSession('ADMIN');
   if (session.status === 'loading') return <Spinner className="min-h-screen" label="Loading…" />;
-  if (session.status !== 'signed-in') return <Login sessionError={session.error} />;
+  if (session.status !== 'signed-in') {
+    return (
+      <Routes>
+        <Route path="request-access" element={<RequestAccess />} />
+        <Route path="*" element={<Login sessionError={session.error} />} />
+      </Routes>
+    );
+  }
   return <Portal user={session.user} />;
 }

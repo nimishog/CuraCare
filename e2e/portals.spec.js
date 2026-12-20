@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, URLS, signInPatient, signInWithPassword } from './support.js';
+import { DEMO, URLS, latestOtp, signInPatient, signInWithPassword } from './support.js';
 
 test.describe('citizen portal', () => {
   test('passwordless sign-in, overview, history and check-in form', async ({ page }) => {
@@ -237,4 +237,30 @@ test('the demo admin is read-only: a banner, and the change controls are disable
   await page.getByRole('button', { name: 'all', exact: true }).click();
   const action = page.getByRole('button', { name: /^(Approve|Deactivate)$/ }).first();
   await expect(action).toBeDisabled();
+});
+
+test('anyone can request admin access, and admins see the request (the demo admin cannot decide it)', async ({ page }) => {
+  const email = `want.admin.${Date.now()}@example.com`;
+  await page.goto(URLS.admin);
+  await page.getByRole('link', { name: 'Request it' }).click();
+  await page.getByLabel('Full name').fill('Asha Verma');
+  await page.getByLabel('Work email').fill(email);
+  await page.getByLabel('Why do you need admin access?').fill('I coordinate the Pune region hospitals.');
+  const since = Date.now() - 1000;
+  await page.getByRole('button', { name: 'Send verification code' }).click();
+  await page.getByLabel('Digit 1').waitFor();
+  const code = await latestOtp(email, since);
+  expect(code).toBeTruthy();
+  await page.getByLabel('Digit 1').focus();
+  await page.keyboard.type(code, { delay: 30 });
+  await expect(page.getByRole('heading', { name: 'Request sent' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Use demo account' }).click();
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Admins', exact: true }).click();
+  const card = page.locator('div.rounded-xl').filter({ hasText: email });
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  await expect(page.getByText('Read-only', { exact: true }).first()).toBeVisible();
 });

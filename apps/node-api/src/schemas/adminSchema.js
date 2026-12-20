@@ -30,3 +30,13 @@ export const listDoctorsQuery = z.object({
   ...pagination,
   status: z.enum(['pending', 'active', 'all']).default('all'),
 });
+
+export const accessRequestsQuery = z.object({
+  status: z.enum(['pending', 'approved', 'rejected', 'all']).default('pending'),
+});
+
+export const rejectRequestBody = z.object({
+  note: z.string().trim().max(500).optional(),
+});
+
+export const adminStatusBody = z.object({ isActive: z.boolean() });

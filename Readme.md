@@ -13,7 +13,7 @@ Citizens can ask questions about their own records with a RAG assistant.
 | [Patients](https://curacare-citizen.vercel.app) | Check-in, medical history, records assistant | Sign up with your own email (a 6-digit code is emailed) |
 | [Doctors](https://curacare-provider.vercel.app) | Review queue, emergencies, patient records | `demo.doctor@example.com` / `Demo@1234` (review queue with a live emergency) |
 | [Hospital panel](https://curacare-hospital.vercel.app) | One hospital's operations, doctors, departments | `demo.hospital@example.com` / `Demo@1234` |
-| [Admin](https://curacare-admin.vercel.app) | Regional analytics, facilities, doctor approvals | `demo.admin@example.com` / `Demo@1234` (read-only: every page, no changes) |
+| [Admin](https://curacare-admin.vercel.app) | Regional analytics, facilities, doctor approvals, admin access | `demo.admin@example.com` / `Demo@1234` (read-only: every page, no changes) |
 
 Each staff sign-in page shows its demo account, with a **Use demo account**
 button that fills it in. The demo admin is read-only: the API refuses its
@@ -104,7 +104,7 @@ flow) and the monorepo layout are in [docs/architecture.md](docs/architecture.md
 | Layer | Implementation |
 |---|---|
 | Identity | Built into the API, with no outside auth provider. Patients sign in with a 6-digit emailed code; doctors, hospital admins and admins use email + password (scrypt hashes, account lockout after 10 wrong passwords), with **forgot password** by emailed code (resetting signs out every session). Each sign-in creates a server-side session: the browser holds a random token, Postgres stores only its SHA-256, and signing out deletes it. The API reads the **role from the database** on every request, never from the client. |
-| Roles | `PATIENT` (own records), `DOCTOR` (their own patients, wherever they practise: anyone who checked in with them, whom they've treated, or who visits as a verified walk-in), `HOSPITAL_ADMIN` (one hospital's operations: assigns doctors to and closes its emergencies, approves its doctors, manages its departments; no patient identities), `ADMIN` (platform: aggregate analytics, facilities and hospital admins, doctor approvals; never patient identities). |
+| Roles | `PATIENT` (own records), `DOCTOR` (their own patients, wherever they practise: anyone who checked in with them, whom they've treated, or who visits as a verified walk-in), `HOSPITAL_ADMIN` (one hospital's operations: assigns doctors to and closes its emergencies, approves its doctors, manages its departments; no patient identities), `ADMIN` (platform: aggregate analytics, facilities and hospital admins, doctor approvals, approving other admins; never patient identities). |
 | Database isolation | PostgreSQL **row-level security** (`FORCE ROW LEVEL SECURITY`). Each request runs with `app.role` / `app.patient_id` / `app.doctor_id` set, so a patient can only ever read their own rows, and a doctor only their own patients' profiles and records, even if a route has a bug. A doctor's patients are listed in `DoctorPatient`, filled by database triggers (a check-in assigned to them, a visit they record) or by the API (walk-in verified by patient ID + date of birth, emergency response); a doctor's connection cannot add rows to it itself. Hospital admins (`app.hospital_id`) see only their hospital's sessions, alerts and visits, never patient profiles. The admin database role is read-only: admin changes (facilities, approvals) go through API actions that write in the internal `system` context. |
 | RAG | Each `MedicalRecord` stores a 768-d Gemini embedding (`pgvector`, HNSW cosine index). Chat embeds the question, runs the vector search **through the caller's RLS context**, and asks Gemini to answer only from the retrieved records, with citations. |
 | Realtime | API Gateway WebSocket API on AWS and a `/ws` endpoint locally (same protocol). Connections live in Postgres. |
@@ -172,8 +172,17 @@ Demo accounts (`npm run seed:demo`):
 - **Hospital admins** are created by the platform admin (Admin → Facilities →
   *Add a hospital admin*). The account starts without a password: the new
   admin opens the hospital panel and uses **Forgot password?** to set their own.
-- **Platform admins** are created with `npm run create-admin -- <email> <password>`
-  (run it again for an existing admin to set a new password).
+- **Platform admins** ask for access: **Request it** on the admin sign-in page
+  takes a name, email and reason, and confirms the email with a code. Every full
+  admin is emailed; one approves or rejects it under **Admins**, and the requester
+  is emailed the decision. Approval creates the account with no password: the new
+  admin sets one with **Forgot password?**. The same page lists all admins and
+  lets a full admin **revoke** (signs them out everywhere at once) or restore one;
+  nobody can revoke themselves, and the last full admin can't be revoked.
+  The first admin, or one created directly, comes from
+  `npm run create-admin -- <email> <password>` (run it again for an existing admin
+  to set a new password). Read-only admins (the public demo) can see requests but
+  not decide them.
 - **Ten wrong passwords in a row** lock an account for 15 minutes
   (`LOGIN_MAX_FAILED`, `LOGIN_LOCK_MINUTES`); a password reset unlocks it.
   Sessions end after 14 days without use (`SESSION_TTL_DAYS`). Each API instance
@@ -248,9 +257,9 @@ Then put the four Vercel URLs in the SAM `FrontendUrls` parameter (CORS) and red
 
 | Suite | What it covers | Command |
 |---|---|---|
-| API (121 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage, the short per-instance cache), the one-statement patient pages (checked field for field against the Prisma version), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, the read-only demo admin, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
+| API (135 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage, the short per-instance cache), the one-statement patient pages (checked field for field against the Prisma version), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, the read-only demo admin, admin access requests (code-verified requests, approval, rejection, revoking), Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
 | AI service (76 tests) | Schemas, red-flag screen (phrasings, negation, clause scope), question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
-| Browser (29 tests) | Landing page (desktop and mobile), passwordless sign-in, demo-account sign-in (and the read-only admin), provider queue, patient search and walk-in verification, assistant Retry and backoff, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
+| Browser (32 tests) | Landing page and its links to all four portals (desktop and mobile), requesting admin access, passwordless sign-in, demo-account sign-in (and the read-only admin), provider queue, patient search and walk-in verification, assistant Retry and backoff, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
 | Live AI (16 tests) | The real Gemini/Groq APIs (costs tokens) | `cd apps/ai-service && .venv/bin/python -m pytest -m live` |
 
 The browser tests and `npm run screenshots` sign in with the demo password `Demo@1234`. If you

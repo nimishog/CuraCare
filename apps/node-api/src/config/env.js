@@ -26,6 +26,13 @@ const env = {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
+  // Linked from admin-access emails: ADMIN_PORTAL_URL, else the allowed origin
+  // that looks like the admin portal (production's FRONTEND_URL lists all four).
+  get adminPortalUrl() {
+    return (process.env.ADMIN_PORTAL_URL
+      || this.frontendUrls.find((u) => u.includes('admin'))
+      || 'http://localhost:5182').replace(/\/+$/, '');
+  },
 
   auth: {
     // A session ends after this many days without use (sliding expiry).

@@ -4,6 +4,7 @@ import { aiClient } from '../services/aiClient.js';
 import { emailTransportName } from '../services/emailService.js';
 import { notFound } from '../utils/httpError.js';
 import { sessionCache } from '../services/sessionCache.js';
+import * as adminAccess from '../services/adminAccessService.js';
 
 // Facility management uses the system context (hospitals/departments are not
 // patient data). Analytics use req.db (admin = read-only under RLS) and only
@@ -310,4 +311,35 @@ export const listHospitalAdmins = handle(async (req, res) => {
     select: { id: true, fullName: true, email: true, createdAt: true, hospital: { select: { id: true, name: true } }, user: { select: { loginId: true } } },
   });
   return res.status(200).json({ success: true, data: { admins } });
+});
+
+// ---- Platform admins ----------------------------------------------------------
+
+export const listAccessRequests = handle(async (req, res) => {
+  const requests = await adminAccess.listRequests(req.query.status);
+  return res.status(200).json({ success: true, data: { requests } });
+});
+
+export const approveAccessRequest = handle(async (req, res) => {
+  const result = await adminAccess.approveRequest(req.params.id, req.user);
+  return res.status(200).json({
+    success: true,
+    message: `Approved. ${result.email} is admin ${result.loginId}; they set their password with "Forgot password?" on the admin portal.`,
+    data: result,
+  });
+});
+
+export const rejectAccessRequest = handle(async (req, res) => {
+  const result = await adminAccess.rejectRequest(req.params.id, req.user, req.body.note);
+  return res.status(200).json({ success: true, message: 'Request rejected', data: result });
+});
+
+export const listAdmins = handle(async (req, res) => {
+  const admins = await adminAccess.listAdmins();
+  return res.status(200).json({ success: true, data: { admins, me: req.user.id } });
+});
+
+export const setAdminStatus = handle(async (req, res) => {
+  const result = await adminAccess.setAdminActive(req.params.id, req.user, req.body.isActive);
+  return res.status(200).json({ success: true, message: result.isActive ? 'Admin access restored' : 'Admin access revoked', data: result });
 });

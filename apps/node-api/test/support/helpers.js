@@ -40,8 +40,13 @@ export async function startTestApi() {
     },
 
     /** Latest OTP code sent to `email` (captured by the test outbox). */
+    /** Notices (emails without a code) sent to an address, oldest first. */
+    notices(email) {
+      return testOutbox.filter((m) => m.to === email && !m.code);
+    },
+
     otp(email) {
-      const msg = [...testOutbox].reverse().find((m) => m.to === email);
+      const msg = [...testOutbox].reverse().find((m) => m.to === email && m.code);
       if (!msg) throw new Error(`No OTP captured for ${email}`);
       return msg.code;
     },
@@ -85,10 +90,10 @@ export async function startTestApi() {
       const email = `${unique('admin')}@example.com`;
       const password = 'Passw0rdX';
       const passwordHash = await hashPassword(password);
-      await createWithLoginId('A', (loginId) =>
+      const user = await createWithLoginId('A', (loginId) =>
         prisma.systemPrisma.user.create({ data: { loginId, role: 'ADMIN', email, passwordHash, emailVerified: true, readOnly } }),
       );
-      return { email, password, token: await ctx.login(email, password) };
+      return { id: user.id, email, password, token: await ctx.login(email, password) };
     },
 
     /** Signs in with email + password; returns the session token (throws on failure). */
