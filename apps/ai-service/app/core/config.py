@@ -21,13 +21,13 @@ class Settings(BaseSettings):
 
     # Model IDs (standard generateContent models, not Live API models)
     GEMINI_TEXT_MODEL: str = "gemini-3.6-flash"
-    GEMINI_TRANSLATION_MODEL: str = "gemini-flash-lite-latest"
+    GEMINI_TRANSLATION_MODEL: str = "gemini-3.5-flash-lite"
     GEMINI_VISION_MODEL: str = "gemini-3.6-flash"
     # Grounded Q&A over a handful of records: a lite model is fast and sufficient.
-    GEMINI_RAG_MODEL: str = "gemini-flash-lite-latest"
+    GEMINI_RAG_MODEL: str = "gemini-3.5-flash-lite"
     GROQ_TRANSCRIPTION_MODEL: str = "whisper-large-v3"
     # Tried in order when the primary model is overloaded (429/503) or too slow.
-    GEMINI_FALLBACK_MODELS: str = "gemini-flash-lite-latest"
+    GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash-lite"
     # Per-attempt timeout; a slower call fails over to the next model.
     GEMINI_TIMEOUT_SECONDS: float = 12.0
     GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
