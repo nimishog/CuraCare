@@ -93,7 +93,7 @@ about 13 statements.
 | Before | 50 / 184 / 425 ms | ~425/s |
 | Fix 1: session lookup as a PL/pgSQL function (cached plan, 1 statement instead of 4) | 28 / 116 / 327 ms | ~675/s |
 | Fix 2: Prisma `relationJoins` (patient history: 11 statements → 6) | **19.6 / 61 / 145 ms** | not comparable (see below) |
-| Fix 3: hospital-overview counts without per-row RLS, plus indexes | not yet measured | not yet measured |
+| Fix 3: hospital-overview counts without per-row RLS, plus indexes | 21 / 64 / 184 ms | ~670/s (all three fixes) |
 
 `pg_stat_statements` also showed the hospital overview's statistics query using
 42% of database time from about 2% of requests, because RLS was evaluated on
@@ -106,3 +106,15 @@ down** too. The last run's apparent 2,000 req/s with no throttling was the
 database rejecting every query instantly, so it isn't a valid measurement.
 Production moved to a new Neon project and was re-seeded. Load tests now use a
 **separate project** from production, so they can never use up its allowance.
+
+**All three fixes, Neon Free plan (0.25–2 CU autoscaling), December 20:** 400 req/s:
+0.01% failed (19 of 96,599, during warm-up), Lambda p50/p95/p99 21/64/184 ms.
+2,000 req/s offered: about **670 req/s** served, 62% throttled, no database errors.
+The fixes made each request much faster (p50 50 → 21 ms), and Fix 1 raised the
+2 CU ceiling from about 425 to about 670 req/s. Fixes 2 and 3 didn't raise it
+further: on 2 CU, the remaining per-request database work sets the limit.
+
+*Note:* new Neon projects default to a **fixed 0.25 CU** compute. A first run
+on the new load-test project failed with "out of memory" until autoscaling
+(0.25–2 CU) was set on the project. Production had the same default and now
+autoscales too.
