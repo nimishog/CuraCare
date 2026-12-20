@@ -30,6 +30,11 @@ on:
         description: 'Extra k6 options (test), e.g. -e PROFILE=stress  or  -e USERS=2000 -e HOLD=5m'
         type: string
         default: ''
+      database:
+        description: 'Database: a Neon branch, or an external Postgres (secret LOADTEST_EXTERNAL_DB_URL, owner role)'
+        type: choice
+        options: [neon, external]
+        default: neon
       patients:
         description: Load-test patients to seed (test)
         type: string
@@ -71,15 +76,27 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
       - name: Check configuration
+        env:
+          EXTERNAL_DB_URL: ${{ secrets.LOADTEST_EXTERNAL_DB_URL }}
         run: |
+          [ "${{ inputs.database }}" = external ] && [ -z "$EXTERNAL_DB_URL" ] && { echo "::error::LOADTEST_EXTERNAL_DB_URL is not set"; exit 1; }
           for v in NEON_API_KEY NEON_PROJECT_ID APP_DB_PASSWORD; do
             [ -n "${!v}" ] || { echo "::error::$v is not set in the production environment"; exit 1; }
           done
 
       # ------------------------------------------------------------ database branch
+      - name: External database
+        id: external
+        if: inputs.action != 'destroy' && inputs.database == 'external'
+        env:
+          EXTERNAL_DB_URL: ${{ secrets.LOADTEST_EXTERNAL_DB_URL }}
+        run: |
+          app=$(node -e 'const u = new URL(process.argv[1]); u.username = "curacare_app"; u.password = process.argv[2]; u.searchParams.set("connect_timeout", "30"); console.log(u.toString())' "$EXTERNAL_DB_URL" "$APP_DB_PASSWORD")
+          echo "::add-mask::$app"
+          { echo "owner_url=$EXTERNAL_DB_URL"; echo "app_url=$app"; } >> "$GITHUB_OUTPUT"
       - name: Neon branch
         id: neon
-        if: inputs.action != 'destroy'
+        if: inputs.action != 'destroy' && inputs.database != 'external'
         run: |
           neon() { npx -y neonctl@2 --api-key "$NEON_API_KEY" --project-id "$NEON_PROJECT_ID" "$@"; }
           if ! neon branches get "$NEON_BRANCH" >/dev/null 2>&1; then
@@ -107,7 +124,7 @@ jobs:
           for i in 1 2 3; do npx prisma migrate deploy && break; [ "$i" = 3 ] && exit 1; sleep 10; done
           npm run db:setup-role
         env:
-          DATABASE_MIGRATION_URL: ${{ steps.neon.outputs.owner_url }}
+          DATABASE_MIGRATION_URL: ${{ steps.neon.outputs.owner_url || steps.external.outputs.owner_url }}
       - uses: actions/setup-python@v5
         if: inputs.action == 'deploy'
         with: { python-version: '${{ env.PYTHON_VERSION }}' }
@@ -117,7 +134,7 @@ jobs:
       - name: sam deploy (stub AI, raised limits)
         if: inputs.action == 'deploy'
         env:
-          DATABASE_URL: ${{ steps.neon.outputs.app_url }}
+          DATABASE_URL: ${{ steps.neon.outputs.app_url || steps.external.outputs.app_url }}
         run: |
           npm run build:lambda
           sam deploy \
@@ -161,7 +178,7 @@ jobs:
         if: inputs.action == 'test'
         working-directory: apps/node-api
         env:
-          DATABASE_URL: ${{ steps.neon.outputs.app_url }}
+          DATABASE_URL: ${{ steps.neon.outputs.app_url || steps.external.outputs.app_url }}
         run: |
           npm run loadtest:cleanup -- --yes
           npm run loadtest:seed -- --yes --patients "${{ inputs.patients }}" --hours 3
@@ -187,7 +204,7 @@ jobs:
         if: always() && inputs.action == 'test'
         working-directory: apps/node-api
         env:
-          DATABASE_URL: ${{ steps.neon.outputs.app_url }}
+          DATABASE_URL: ${{ steps.neon.outputs.app_url || steps.external.outputs.app_url }}
         run: npm run loadtest:cleanup -- --yes
       # Aggregate metrics only. Never upload loadtest/.data: in a public
       # repository, workflow artifacts can be downloaded by anyone.
