@@ -13,6 +13,20 @@ Citizens can ask questions about their own records with a RAG assistant.
 | Admin | Platform administrators: regional analytics, facilities, approvals | http://localhost:5182 |
 | Hospital | Hospital administrators: one hospital's operations, doctors, departments | http://localhost:5183 |
 
+## Live demo
+
+| Portal | URL | Demo sign-in |
+|---|---|---|
+| Patients | https://curacare-citizen.vercel.app | Sign up with your own email (a 6-digit code is emailed) |
+| Doctors | https://curacare-provider.vercel.app | `demo.doctor@example.com` / `Demo@1234` (review queue with a live emergency) |
+| Hospital panel | https://curacare-hospital.vercel.app | `demo.hospital@example.com` / `Demo@1234` |
+| Admin | https://curacare-admin.vercel.app | Not public |
+
+This is a demo with synthetic data: please don't enter real health
+information. The demo doctor sees check-ins assigned to them, including yours
+if you check in at a demo hospital. The backend runs on AWS Lambda in
+Singapore with Neon Postgres, and may take a second to wake up after being idle.
+
 ## Screenshots
 
 <p align="center"><img src="docs/screenshots/landing.png" alt="Landing page (dark theme) with the animated check-in preview" width="900"></p>
@@ -196,7 +210,13 @@ admin **System** page shows `console (dev)`.
 
 ### 1. Database: Neon
 
-1. Create a Neon project in the same region as your Lambdas (e.g. `aws-ap-south-1`).
+1. Create a Neon project in the same region as your Lambdas. Neon has no Mumbai region, so production
+   runs both in **Singapore** (`aws-ap-southeast-1`): with the database in another region, each request
+   pays ~8 cross-region round trips (946 ms vs 50 ms per request in the load tests).
+   New Neon projects default to a **fixed 0.25 CU** compute, which runs out of memory under load: set autoscaling,
+   e.g. `neon postgres computes update <compute-id> --cu 0.25-2`.
+   Use a **separate Neon project for load tests**: they can use up a Free plan project's monthly compute,
+   which suspends every branch in it, production included.
 2. Run `CREATE EXTENSION vector;` (the migration also does this).
 3. Use the **direct** URL (owner role) as `DATABASE_MIGRATION_URL` and run `npx prisma migrate deploy` from `apps/node-api`.
 4. Create the app role: `DATABASE_MIGRATION_URL=… APP_DB_PASSWORD=<long random> npm run db:setup-role`
@@ -235,7 +255,7 @@ Then put the four Vercel URLs in the SAM `FrontendUrls` parameter (CORS) and red
 
 | Suite | What it covers | Command |
 |---|---|---|
-| API (102 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
+| API (105 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
 | AI service (31 tests) | Schemas, emergency keywords, question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
 | Browser (25 tests) | Landing page (desktop and mobile), passwordless sign-in, provider queue, patient search and walk-in verification, assistant Retry and backoff, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
 | Live AI (16 tests) | The real Gemini/Groq APIs (costs tokens) | `cd apps/ai-service && .venv/bin/python -m pytest -m live` |
@@ -261,6 +281,13 @@ steady, spike, stress and soak profiles), 10,000 WebSockets with emergency-alert
 delivery time, and the AI check-in path. `npm run loadtest:seed` creates
 isolated, removable test accounts and `npm run loadtest:cleanup` deletes them
 (both in `apps/node-api`). See [loadtest/README.md](loadtest/README.md).
+
+**Results** ([loadtest/RESULTS.md](loadtest/RESULTS.md)): moving Lambda next to
+the database, then profiling with `pg_stat_statements` and removing query
+planning overhead caused by the row-level-security policies (session lookup as a
+PL/pgSQL function, relation joins, a cheaper hospital overview), took the server
+time at 400 req/s from **946 ms to 15 ms** (p50) and capacity from about **420
+to 1,050 req/s**. The database's per-request work is the remaining limit.
 
 ## Docker
 

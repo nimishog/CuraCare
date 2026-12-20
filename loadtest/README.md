@@ -45,6 +45,7 @@
 | 6 | **test**, **read-load.js**, `-e PROFILE=stress` | 25% steps to 150%: where does it break, and what breaks first? |
 | 7 | **test**, **realtime.js** | 10,000 WebSockets + emergencies: socket sign-in time and alert delivery. |
 | 8 | **test**, **checkin.js**, `-e CHECKINS_PER_MIN=600` | The full check-in path (against the stub AI). |
+| — | any **test**, with **database: external** | Runs against an external Postgres (secret `LOADTEST_EXTERNAL_DB_URL`, owner role) instead of a Neon branch, e.g. a temporary larger database. Deploy with `database: external` first. Put a pooler (PgBouncer) in front of it: Lambda opens one connection per instance. |
 | 9 | action **destroy** | Deletes the stack, its log groups and the Neon branch. |
 
 Each run puts a results table on the run page and keeps `summary.json` as an artifact for 30 days. While the stack exists and nobody is testing it, it costs nothing: everything scales to zero.

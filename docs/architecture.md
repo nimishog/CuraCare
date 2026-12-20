@@ -2,6 +2,9 @@
 
 ## System overview
 
+Production runs in AWS Singapore (`ap-southeast-1`), next to the Neon database
+(Neon has no Mumbai region); the portals are served by Vercel's CDN.
+
 ```mermaid
 flowchart LR
     subgraph users["Users"]
@@ -73,7 +76,7 @@ sequenceDiagram
 
     P->>W: "What did I get for my stomach?"
     W->>A: POST /api/citizen/chat (session token)
-    A->>A: look up session (hashed token), load role from DB
+    A->>DB: app_auth_session(sha256(token)): session + role, one statement
     A->>AI: embed question
     AI->>G: embedding (768-d)
     G-->>AI: vector
