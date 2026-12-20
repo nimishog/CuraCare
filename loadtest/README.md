@@ -19,6 +19,11 @@
 
 ### One-time setup
 
+> **Use a separate Neon project for load tests**, never the production project.
+> Load tests can use up a Free plan project's monthly compute, which suspends
+> every branch in that project, production included (this happened once).
+
+
 1. **Production deploy prerequisites.** Do the AWS deploy role and the `production` environment as in the main README (`AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`).
 2. **In the `production` environment:**
    - secret `NEON_API_KEY` (Neon → Account settings → API keys);

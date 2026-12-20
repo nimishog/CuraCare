@@ -79,3 +79,30 @@ each request waits on the database (Neon free plan, 2 CU), so server time rises
 about 20× and the 400 Lambda slots fill up. A fast database would let 400 slots
 at 50 ms serve about 8,000 req/s. Next: profile the database work per request
 (pg_stat_statements), and measure the app tier with more database CPU.
+
+## Optimisation round (December 2026)
+
+Profiled with `pg_stat_statements` and `EXPLAIN` on Neon: execution was cheap
+(about 0.2 CPU at 400 req/s), but every statement was **planned** from scratch.
+The row-level-security policies make planning expensive: the per-request
+session lookup took 0.88 ms to plan and 0.03 ms to run, and a request issued
+about 13 statements.
+
+| Change | Lambda duration at 400 req/s (p50 / p95 / p99) | Served under 2,000 req/s offered |
+|---|---|---|
+| Before | 50 / 184 / 425 ms | ~425/s |
+| Fix 1: session lookup as a PL/pgSQL function (cached plan, 1 statement instead of 4) | 28 / 116 / 327 ms | ~675/s |
+| Fix 2: Prisma `relationJoins` (patient history: 11 statements → 6) | **19.6 / 61 / 145 ms** | not comparable (see below) |
+| Fix 3: hospital-overview counts without per-row RLS, plus indexes | not yet measured | not yet measured |
+
+`pg_stat_statements` also showed the hospital overview's statistics query using
+42% of database time from about 2% of requests, because RLS was evaluated on
+every counted row. That's Fix 3.
+
+**Incident:** the later 2,000 req/s runs used up the Neon Free plan's monthly
+compute for the project. Its compute was suspended (SQLSTATE 53000, "exceeded
+the quota"), and because **production used the same project, production went
+down** too. The last run's apparent 2,000 req/s with no throttling was the
+database rejecting every query instantly, so it isn't a valid measurement.
+Production moved to a new Neon project and was re-seeded. Load tests now use a
+**separate project** from production, so they can never use up its allowance.
