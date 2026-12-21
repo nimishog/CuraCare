@@ -16,10 +16,10 @@ after(async () => { await t.close(); });
 
 const db = () => t.prisma.systemPrisma;
 
-async function requestAccess({ email = `${unique('want')}@example.com`, fullName = 'Asha Verma', reason = 'I run operations for the Pune region.' } = {}) {
+async function requestAccess({ email = `${unique('want')}@example.com`, fullName = 'Asha Verma', reason = 'I run operations for the Pune region.', ...extra } = {}) {
   const sent = await t.api('/api/auth/admin-access/send-otp', { method: 'POST', body: { email } });
   assert.equal(sent.status, 200, JSON.stringify(sent.json));
-  const r = await t.api('/api/auth/admin-access/request', { method: 'POST', body: { email, otpCode: t.otp(email), fullName, reason } });
+  const r = await t.api('/api/auth/admin-access/request', { method: 'POST', body: { email, otpCode: t.otp(email), fullName, reason, ...extra } });
   return { email, fullName, reason, r };
 }
 
@@ -134,6 +134,58 @@ describe('approving and rejecting', () => {
     const r = await t.api(`/api/admin/access-requests/${req.id}/approve`, { method: 'POST', token: viewer.token });
     assert.equal(r.status, 403);
     assert.equal(await db().user.count({ where: { email } }), 0);
+  });
+});
+
+describe('requesting to be a hospital admin', () => {
+  let facility;
+  before(async () => { facility = await t.createFacility(admin.token); });
+
+  test('approval creates the hospital admin for that hospital, who signs in to the hospital panel', async () => {
+    const { email, r } = await requestAccess({ fullName: 'Kavya Iyer', role: 'HOSPITAL_ADMIN', hospitalId: facility.hospital.id });
+    assert.equal(r.status, 201);
+    assert.equal(r.data.request.role, 'HOSPITAL_ADMIN');
+    assert.match(t.notices(admin.email).at(-1).text, new RegExp(`admin of ${facility.hospital.name}`));
+
+    const req = await pendingFor(email);
+    assert.equal(req.role, 'HOSPITAL_ADMIN');
+    assert.equal(req.hospital.id, facility.hospital.id);
+    const approved = await t.api(`/api/admin/access-requests/${req.id}/approve`, { method: 'POST', token: admin.token });
+    assert.equal(approved.status, 200);
+    assert.match(approved.data.loginId, /^H_\d+$/);
+    assert.match(t.notices(email).at(-1).text, /hospital panel/);
+
+    const profile = await db().hospitalAdminProfile.findUnique({ where: { email } });
+    assert.equal(profile.hospitalId, facility.hospital.id);
+    assert.equal(profile.fullName, 'Kavya Iyer');
+
+    await t.api('/api/auth/password/forgot', { method: 'POST', body: { email } });
+    await t.api('/api/auth/password/reset', { method: 'POST', body: { email, otpCode: t.otp(email), newPassword: 'Hospital1pass' } });
+    const token = await t.login(email, 'Hospital1pass');
+    const overview = await t.api('/api/hospital/overview', { token });
+    assert.equal(overview.status, 200, JSON.stringify(overview.json));
+    // A hospital admin is not a platform admin.
+    assert.equal((await t.api('/api/admin/analytics/overview', { token })).status, 403);
+  });
+
+  test('a hospital request needs a real hospital', async () => {
+    const email = `${unique('want')}@example.com`;
+    await t.api('/api/auth/admin-access/send-otp', { method: 'POST', body: { email } });
+    const body = { email, otpCode: t.otp(email), fullName: 'X Y', reason: 'I manage the front desk here.', role: 'HOSPITAL_ADMIN' };
+    assert.equal((await t.api('/api/auth/admin-access/request', { method: 'POST', body })).status, 400, 'no hospital');
+    const missing = await t.api('/api/auth/admin-access/request', { method: 'POST', body: { ...body, hospitalId: '00000000-0000-4000-8000-000000000000' } });
+    assert.equal(missing.status, 400);
+    assert.match(missing.json.message, /hospital/i);
+    assert.equal(await db().adminAccessRequest.count({ where: { email } }), 0);
+  });
+
+  test("a request for a hospital deleted since can't be approved, only rejected", async () => {
+    const other = await t.createFacility(admin.token);
+    const { email } = await requestAccess({ role: 'HOSPITAL_ADMIN', hospitalId: other.hospital.id });
+    await db().hospital.update({ where: { id: other.hospital.id }, data: { deletedAt: new Date() } });
+    const req = await pendingFor(email);
+    assert.equal((await t.api(`/api/admin/access-requests/${req.id}/approve`, { method: 'POST', token: admin.token })).status, 409);
+    assert.equal((await t.api(`/api/admin/access-requests/${req.id}/reject`, { method: 'POST', token: admin.token, body: {} })).status, 200);
   });
 });
 

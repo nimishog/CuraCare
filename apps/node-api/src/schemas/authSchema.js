@@ -59,4 +59,7 @@ export const adminAccessRequestBody = z.object({
   otpCode,
   fullName: name,
   reason: z.string({ error: 'reason is required' }).trim().min(10, 'Tell the admins a little more (at least 10 characters)').max(1000),
-});
+  // A platform admin (default), or the admin of one hospital.
+  role: z.enum(['ADMIN', 'HOSPITAL_ADMIN']).default('ADMIN'),
+  hospitalId: uuid('hospital ID').optional(),
+}).refine((b) => b.role !== 'HOSPITAL_ADMIN' || b.hospitalId, { message: 'Choose your hospital', path: ['hospitalId'] });

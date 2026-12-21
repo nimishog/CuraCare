@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { BellRing, Building2, LayoutDashboard, LogIn, Siren, Stethoscope, X } from 'lucide-react';
 import { friendlyAuthError, requestPasswordReset, resetPassword, signInWithPassword, signOut, useRealtime, useSession } from '@curacare/sdk';
@@ -8,6 +8,7 @@ import Overview from './pages/Overview.jsx';
 import Emergencies from './pages/Emergencies.jsx';
 import Doctors from './pages/Doctors.jsx';
 import Departments from './pages/Departments.jsx';
+import RequestAccess from './pages/RequestAccess.jsx';
 
 function Login({ sessionError }) {
   const [email, setEmail] = useState('');
@@ -42,7 +43,7 @@ function Login({ sessionError }) {
       portal="Hospital"
       title="Hospital panel"
       subtitle="Run your hospital's outpatient operations."
-      footer="Hospital admin accounts are created by the CuraCare administrator. First time? Use “Forgot password?” to set yours."
+      footer={<>New here? <Link to="/request-access" className="font-medium text-brand">Request hospital admin access</Link>. Approved, or added by a CuraCare admin? Use “Forgot password?” to set your password.</>}
     >
       <DemoAccountHint account={DEMO_ACCOUNTS.hospital} onUse={(demo) => { setEmail(demo.email); setPassword(demo.password); setError(''); }} />
       {error && <Alert tone="danger" className="mb-4">{error}</Alert>}
@@ -118,6 +119,13 @@ function Portal({ user }) {
 export default function App() {
   const session = useSession('HOSPITAL_ADMIN');
   if (session.status === 'loading') return <Spinner className="min-h-screen" label="Loading…" />;
-  if (session.status !== 'signed-in') return <Login sessionError={session.error} />;
+  if (session.status !== 'signed-in') {
+    return (
+      <Routes>
+        <Route path="request-access" element={<RequestAccess />} />
+        <Route path="*" element={<Login sessionError={session.error} />} />
+      </Routes>
+    );
+  }
   return <Portal user={session.user} />;
 }

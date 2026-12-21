@@ -125,12 +125,13 @@ model Hospital {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  doctors     HospitalDoctor[]
-  departments HospitalDepartment[]
-  patients    PatientHospital[]
-  records     MedicalRecord[]
-  sessions    IntakeSession[]
-  admins      HospitalAdminProfile[]
+  doctors       HospitalDoctor[]
+  departments   HospitalDepartment[]
+  patients      PatientHospital[]
+  records       MedicalRecord[]
+  sessions      IntakeSession[]
+  admins        HospitalAdminProfile[]
+  adminRequests AdminAccessRequest[]
 
   @@index([name])
 }
@@ -406,15 +407,19 @@ enum AdminRequestStatus {
   REJECTED
 }
 
-// Someone asking to become a platform admin. The email is verified with a code
-// before the request is stored; a full (not read-only) admin approves or rejects
-// it. Approval creates an ADMIN account with no password: the new admin sets one
-// with "Forgot password". Only the system context can read or write this table.
+// Someone asking to become a platform admin (role ADMIN) or a hospital's admin
+// (role HOSPITAL_ADMIN, with hospitalId). The email is verified with a code
+// before the request is stored; a full (not read-only) platform admin approves
+// or rejects it. Approval creates the account with no password: the new admin
+// sets one with "Forgot password". Only the system context can use this table.
 model AdminAccessRequest {
   id           String             @id @default(uuid())
   email        String
   fullName     String
   reason       String
+  role         Role               @default(ADMIN)
+  hospitalId   String?
+  hospital     Hospital?          @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
   status       AdminRequestStatus @default(PENDING)
   requestIp    String?
   createdAt    DateTime           @default(now())

@@ -34,6 +34,13 @@ const env = {
       || 'http://localhost:5182').replace(/\/+$/, '');
   },
 
+  // Linked from approved hospital-admin requests, like adminPortalUrl.
+  get hospitalPortalUrl() {
+    return (process.env.HOSPITAL_PORTAL_URL
+      || this.frontendUrls.find((u) => u.includes('hospital'))
+      || 'http://localhost:5183').replace(/\/+$/, '');
+  },
+
   auth: {
     // A session ends after this many days without use (sliding expiry).
     sessionTtlDays: int(process.env.SESSION_TTL_DAYS, 14),

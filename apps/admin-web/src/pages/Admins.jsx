@@ -5,6 +5,11 @@ import { Alert, Badge, Button, Card, CardHeader, DataTable, EmptyState, Input, P
 
 const HISTORY = ['approved', 'rejected'];
 
+// What a request asks for: platform admin, or the admin of one hospital.
+const wants = (r) => (r.role === 'HOSPITAL_ADMIN'
+  ? `Hospital admin · ${r.hospital ? r.hospital.name : 'hospital removed'}`
+  : 'Platform admin');
+
 // Platform admins: requests to join (approve or reject) and the current
 // admins (revoke or restore). Read-only accounts see everything, change nothing.
 export default function Admins({ readOnly = false }) {
@@ -47,7 +52,9 @@ export default function Admins({ readOnly = false }) {
   const approve = (r) => act(
     r.id,
     () => api(`/api/admin/access-requests/${r.id}/approve`, { method: 'POST' }),
-    (d) => `Approved: ${d.email} is admin ${d.loginId}. They've been emailed to set a password with "Forgot password?".`,
+    (d) => (d.role === 'HOSPITAL_ADMIN'
+      ? `Approved: ${d.email} is now ${d.hospital}'s hospital admin (${d.loginId}). They've been emailed to set a password on the hospital panel.`
+      : `Approved: ${d.email} is admin ${d.loginId}. They've been emailed to set a password with "Forgot password?".`),
   );
   const reject = (r) => act(
     r.id,
@@ -66,8 +73,12 @@ export default function Admins({ readOnly = false }) {
       {msg && <Alert tone={msg.tone} className="mb-4">{msg.text}</Alert>}
 
       <Card className="mb-6">
-        <CardHeader icon={UserPlus} title="Access requests" subtitle={pending ? `${pending.length} waiting for review` : 'Loading…'} />
-        {pending?.length === 0 && <EmptyState title="No requests waiting">People ask from “Request admin access” on the admin sign-in page.</EmptyState>}
+        <CardHeader
+          icon={UserPlus}
+          title="Access requests"
+          subtitle={pending ? `${pending.length} waiting for review · platform admins and hospital admins` : 'Loading…'}
+        />
+        {pending?.length === 0 && <EmptyState title="No requests waiting">People ask from the admin portal's and the hospital panel's sign-in pages.</EmptyState>}
         <div className="space-y-3">
           {pending?.map((r) => (
             <div key={r.id} className="rounded-xl border border-line bg-surface-2/40 p-4">
@@ -76,7 +87,10 @@ export default function Admins({ readOnly = false }) {
                   <p className="font-medium text-fg">{r.fullName}</p>
                   <p className="text-sm break-all text-muted">{r.email} · asked {formatDateTime(r.createdAt)}</p>
                 </div>
-                <Badge tone="warn">Pending</Badge>
+                <div className="flex flex-wrap gap-1">
+                  <Badge tone={r.role === 'HOSPITAL_ADMIN' ? 'neutral' : 'brand'}>{wants(r)}</Badge>
+                  <Badge tone="warn">Pending</Badge>
+                </div>
               </div>
               <p className="mt-3 text-sm whitespace-pre-line text-fg">“{r.reason}”</p>
               <fieldset disabled={readOnly} className="mt-4 flex flex-wrap items-center gap-2 disabled:opacity-60">
@@ -145,6 +159,7 @@ export default function Admins({ readOnly = false }) {
           empty={history ? `No ${historyFilter} requests` : 'Loading…'}
           columns={[
             { key: 'fullName', header: 'Person', render: (r) => <div><p className="font-medium">{r.fullName}</p><p className="text-xs break-all text-muted">{r.email}</p></div> },
+            { key: 'role', header: 'Asked for', render: (r) => wants(r) },
             { key: 'decidedBy', header: 'Decided by', render: (r) => <span className="break-all">{r.decidedBy ?? '—'}</span> },
             { key: 'decidedAt', header: 'When', render: (r) => (r.decidedAt ? formatDateTime(r.decidedAt) : '—') },
             { key: 'decisionNote', header: 'Note', render: (r) => r.decisionNote || '—' },

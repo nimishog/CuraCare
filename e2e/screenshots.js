@@ -4,7 +4,7 @@
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices } from '@playwright/test';
-import { DEMO, URLS, signInPatient, signInWithPassword } from './support.js';
+import { DEMO, URLS, latestOtp, signInPatient, signInWithPassword } from './support.js';
 
 const OUT = fileURLToPath(new URL('../docs/screenshots/', import.meta.url));
 mkdirSync(OUT, { recursive: true });
@@ -37,6 +37,14 @@ async function landing() {
   await m.goto(URLS.citizen);
   await settle(m, 2500);
   await shot(m, 'landing-mobile');
+
+  const portals = await browser.newContext(desktop);
+  const pp = await portals.newPage();
+  await pp.goto(URLS.citizen);
+  await pp.locator('#portals').scrollIntoViewIfNeeded();
+  await settle(pp, 1500);
+  await shot(pp.locator('#portals'), 'landing-portals');
+  await portals.close();
   await mobile.close();
 }
 
@@ -63,9 +71,14 @@ async function citizen() {
 
   await page.getByRole('button', { name: 'Ask my records' }).click();
   await page.getByRole('button', { name: 'What medicines am I currently taking?' }).click();
-  await page.getByText(/Visit · \d{4}-\d{2}-\d{2}/).first().waitFor({ timeout: 60_000 }); // answer with sources
-  await settle(page);
-  await shot(page, 'citizen-assistant');
+  try {
+    await page.getByText(/Visit · \d{4}-\d{2}-\d{2}/).first().waitFor({ timeout: 60_000 }); // answer with sources
+    await settle(page);
+    await shot(page, 'citizen-assistant');
+  } catch {
+    // The answer needs the real AI service (a working GEMINI_API_KEY).
+    console.log('  ! citizen-assistant.png kept: the assistant gave no answer (is GEMINI_API_KEY valid?)');
+  }
   await ctx.close();
 }
 
@@ -82,9 +95,13 @@ async function provider() {
   await page.getByRole('cell', { name: 'Priya Sharma' }).click();
   await page.getByText('Log a visit').waitFor();
   await page.getByRole('button', { name: 'Any known allergies?' }).click();
-  await page.getByText(/Visit · \d{4}-\d{2}-\d{2}/).first().waitFor({ timeout: 60_000 });
-  await settle(page);
-  await shot(page, 'provider-patient');
+  try {
+    await page.getByText(/Visit · \d{4}-\d{2}-\d{2}/).first().waitFor({ timeout: 60_000 });
+    await settle(page);
+    await shot(page, 'provider-patient');
+  } catch {
+    console.log('  ! provider-patient.png kept: the AI gave no answer (is GEMINI_API_KEY valid?)');
+  }
   await ctx.close();
 }
 
@@ -95,7 +112,32 @@ async function admin() {
   await page.getByRole('heading', { name: 'Regional health analytics' }).waitFor();
   await settle(page, 1200);
   await shot(page, 'admin-analytics');
+
+  // A sample request to review (kept if it's already waiting from an earlier run).
+  await requestAdminAccess({ fullName: 'Meera Joshi', email: 'meera.joshi@example.com', reason: 'I coordinate outpatient services for the Pune region and need the regional analytics.' });
+  const catalog = await (await fetch(`${process.env.API_URL ?? 'http://localhost:5000'}/api/catalog/hospitals`)).json();
+  const city = catalog.data.hospitals.find((h) => h.name === 'CuraCare City Hospital');
+  await requestAdminAccess({ fullName: 'Rahul Desai', email: 'rahul.desai@example.com', reason: 'Outpatient department manager at City Hospital.', role: 'HOSPITAL_ADMIN', hospitalId: city.id });
+  await page.getByRole('button', { name: 'Admins', exact: true }).click();
+  await page.getByText('Rahul Desai').waitFor();
+  await settle(page, 1000);
+  await shot(page.locator('main div.rounded-2xl').filter({ hasText: 'Access requests' }).first(), 'admin-admins');
   await ctx.close();
+}
+
+async function requestAdminAccess({ fullName, email, reason, ...extra }) {
+  const API = process.env.API_URL ?? 'http://localhost:5000';
+  const since = Date.now() - 1000;
+  const sent = await fetch(`${API}/api/auth/admin-access/send-otp`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }),
+  });
+  if (sent.status === 409) return; // already waiting for review
+  const code = await latestOtp(email, since);
+  if (!code) throw new Error(`No code for ${email}`);
+  const r = await fetch(`${API}/api/auth/admin-access/request`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, otpCode: code, fullName, reason, ...extra }),
+  });
+  if (!r.ok) throw new Error(`Admin access request failed: ${r.status} ${await r.text()}`);
 }
 
 async function hospital() {

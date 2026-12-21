@@ -264,3 +264,31 @@ test('anyone can request admin access, and admins see the request (the demo admi
   await expect(card.getByRole('button', { name: 'Approve' })).toBeDisabled();
   await expect(page.getByText('Read-only', { exact: true }).first()).toBeVisible();
 });
+
+test('hospital staff can request hospital admin access for their hospital', async ({ page }) => {
+  const email = `want.hospital.${Date.now()}@example.com`;
+  await page.goto(URLS.hospital);
+  await page.getByRole('link', { name: 'Request hospital admin access' }).click();
+  await page.getByLabel('Full name').fill('Kavya Iyer');
+  await page.getByLabel('Work email').fill(email);
+  const hospital = page.getByRole('combobox');
+  await hospital.locator('option', { hasText: 'CuraCare City Hospital' }).waitFor({ state: 'attached' });
+  await hospital.selectOption({ label: 'CuraCare City Hospital, Bengaluru' });
+  await page.getByLabel('Your role at the hospital').fill('Outpatient department manager.');
+  const since = Date.now() - 1000;
+  await page.getByRole('button', { name: 'Send verification code' }).click();
+  await page.getByLabel('Digit 1').waitFor();
+  const code = await latestOtp(email, since);
+  expect(code).toBeTruthy();
+  await page.getByLabel('Digit 1').focus();
+  await page.keyboard.type(code, { delay: 30 });
+  await expect(page.getByRole('heading', { name: 'Request sent' })).toBeVisible();
+
+  // The platform admins see it, marked with the hospital.
+  await page.goto(URLS.admin);
+  await page.getByRole('button', { name: 'Use demo account' }).click();
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Admins', exact: true }).click();
+  const card = page.locator('div.rounded-xl').filter({ hasText: email });
+  await expect(card.getByText('Hospital admin · CuraCare City Hospital')).toBeVisible();
+});

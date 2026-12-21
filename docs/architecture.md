@@ -17,7 +17,7 @@ flowchart LR
     subgraph vercel["Vercel (static, CDN)"]
         citizen["citizen-web<br/>check-in · history · assistant"]
         provider["provider-web<br/>review queue · patients"]
-        adminweb["admin-web<br/>analytics · facilities"]
+        adminweb["admin-web<br/>analytics · facilities · admins"]
         hospitalweb["hospital-web<br/>operations · doctors · departments"]
     end
 
@@ -127,6 +127,36 @@ sequenceDiagram
     end
 ```
 
+## Someone asks to become an admin
+
+Platform admins and hospital admins are requested the same way (from the
+admin portal's or the hospital panel's sign-in page) and reviewed by a full
+platform admin. Read-only admins, like the public demo account, can see
+requests but not decide them.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor R as Requester
+    participant W as admin-web / hospital-web
+    participant A as API Lambda
+    participant DB as Postgres
+    participant M as Gmail SMTP
+    actor Ad as Full platform admins
+
+    R->>W: name, email, reason (and hospital)
+    W->>A: POST /api/auth/admin-access/send-otp
+    A->>M: 6-digit code to the requester
+    R->>W: code
+    W->>A: POST /api/auth/admin-access/request
+    A->>DB: AdminAccessRequest PENDING (system context only)
+    A->>M: "X asked for access" to every full admin
+    Ad->>A: Admins → Approve (or Reject with a note)
+    A->>DB: create ADMIN, or HOSPITAL_ADMIN + profile,<br/>with no password; request APPROVED
+    A->>M: decision to the requester
+    R->>W: Forgot password? → sets a password, signs in
+```
+
 ## Monorepo layout
 
 | Path | What |
@@ -147,5 +177,5 @@ sequenceDiagram
 | `patient` | Own rows (`app.patient_id`) | Read/write own profile, sessions, records |
 | `doctor` | Their patients (`app.doctor_id`) | Profiles and full history of patients in `DoctorPatient` (check-in assigned to them, visit they recorded, verified walk-in, emergency they responded to). Check-ins waiting in their hospital/department queue and emergencies at their hospital are visible, but not the patient's profile or history until they take the case. New visits only as themselves, for their patients. They cannot add `DoctorPatient` rows directly: only triggers and the `system` context do |
 | `hospital_admin` | One hospital (`app.hospital_id`) | **Read-only** sessions, alerts and visits of that hospital; no patient profiles. Assigning/closing emergencies goes through API actions that verify ownership via this view, then write in the `system` context |
-| `admin` | Platform | Read-only; the UI shows aggregates only. Facility changes, doctor approvals and admin access (approving requests, revoking admins) go through API actions that write in the `system` context, and accounts with `User.readOnly` (the public demo admin) are refused those. `AdminAccessRequest` is visible only to `system` |
+| `admin` | Platform | Read-only; the UI shows aggregates only. Facility changes, doctor approvals and admin access (approving platform and hospital admin requests, revoking admins) go through API actions that write in the `system` context, and accounts with `User.readOnly` (the public demo admin) are refused those. `AdminAccessRequest` is visible only to `system` |
 | `system` | Internal jobs (auth, assignment, escalation, OTP) | Full |

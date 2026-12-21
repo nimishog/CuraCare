@@ -3,8 +3,9 @@
 AI-assisted patient intake and lifelong medical records for hospital OPDs.
 Patients check in from their phone in their own language. Doctors get an
 AI-prepared clinical summary and live emergency alerts. Hospitals run their
-operations from a hospital panel, and administrators see regional analytics.
-Citizens can ask questions about their own records with a RAG assistant.
+operations from a hospital panel, and administrators see regional analytics and
+decide who gets admin access. Citizens can ask questions about their own records
+with a RAG assistant.
 
 ## Live demo
 
@@ -40,8 +41,10 @@ Singapore with Neon Postgres, and may take a second to wake up after being idle.
 | <img src="docs/screenshots/hospital-overview.png" alt="Hospital panel with this hospital's emergencies, queue and doctors" width="440"> | <img src="docs/screenshots/forgot-password.png" alt="Password reset with an emailed code" width="440"> |
 | **Patient: overview** | **Light theme and mobile** |
 | <img src="docs/screenshots/citizen-overview.png" alt="Patient overview with stats and recent visits" width="440"> | <img src="docs/screenshots/landing-light.png" alt="Landing page in light theme" width="300"> <img src="docs/screenshots/landing-mobile.png" alt="Landing page on a phone" width="110"> |
+| **Admin: access requests (platform and hospital admins)** | **Landing: one platform, four portals** |
+| <img src="docs/screenshots/admin-admins.png" alt="Pending requests to become a platform admin and a hospital admin, with approve and reject" width="440"> | <img src="docs/screenshots/landing-portals.png" alt="Landing page section linking the patient, doctor, hospital and admin portals" width="440"> |
 
-<sub>Screenshots use the demo data from `npm run seed:demo`. Regenerate them with `npm run screenshots` (stack running).</sub>
+<sub>Screenshots use the demo data from `npm run seed:demo`. Regenerate them with `npm run screenshots` (stack running). The two AI screenshots need a working `GEMINI_API_KEY`; without one the script keeps the existing images.</sub>
 
 ## Architecture
 
@@ -57,7 +60,7 @@ flowchart LR
     subgraph vercel["Vercel (static, CDN)"]
         citizen["citizen-web<br/>check-in · history · assistant"]
         provider["provider-web<br/>review queue · patients"]
-        adminweb["admin-web<br/>analytics · facilities"]
+        adminweb["admin-web<br/>analytics · facilities · admins"]
         hospitalweb["hospital-web<br/>operations · doctors · departments"]
     end
 
@@ -169,9 +172,13 @@ Demo accounts (`npm run seed:demo`):
 - **Patients** have no password: they sign in with a 6-digit code emailed to them.
 - **Doctors** register in the provider portal. They need approval from the
   platform admin (Admin → Doctors) or their hospital's admin (Hospital → Doctors).
-- **Hospital admins** are created by the platform admin (Admin → Facilities →
-  *Add a hospital admin*). The account starts without a password: the new
-  admin opens the hospital panel and uses **Forgot password?** to set their own.
+- **Hospital admins** either ask for access (**Request hospital admin access** on
+  the hospital panel's sign-in page: name, email, their hospital and role, with
+  the email confirmed by a code) or are added directly by a platform admin
+  (Admin → Facilities → *Add a hospital admin*). Requests are reviewed with the
+  platform-admin requests under Admin → **Admins**. Either way the account starts
+  without a password: the new admin opens the hospital panel and uses
+  **Forgot password?** to set their own.
 - **Platform admins** ask for access: **Request it** on the admin sign-in page
   takes a name, email and reason, and confirms the email with a code. Every full
   admin is emailed; one approves or rejects it under **Admins**, and the requester
@@ -257,9 +264,9 @@ Then put the four Vercel URLs in the SAM `FrontendUrls` parameter (CORS) and red
 
 | Suite | What it covers | Command |
 |---|---|---|
-| API (135 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage, the short per-instance cache), the one-statement patient pages (checked field for field against the Prisma version), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, the read-only demo admin, admin access requests (code-verified requests, approval, rejection, revoking), Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
+| API (138 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage, the short per-instance cache), the one-statement patient pages (checked field for field against the Prisma version), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, the read-only demo admin, admin and hospital-admin access requests (code-verified requests, approval, rejection, revoking), Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
 | AI service (76 tests) | Schemas, red-flag screen (phrasings, negation, clause scope), question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
-| Browser (32 tests) | Landing page and its links to all four portals (desktop and mobile), requesting admin access, passwordless sign-in, demo-account sign-in (and the read-only admin), provider queue, patient search and walk-in verification, assistant Retry and backoff, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
+| Browser (33 tests) | Landing page and its links to all four portals (desktop and mobile), requesting admin and hospital admin access, passwordless sign-in, demo-account sign-in (and the read-only admin), provider queue, patient search and walk-in verification, assistant Retry and backoff, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
 | Live AI (16 tests) | The real Gemini/Groq APIs (costs tokens) | `cd apps/ai-service && .venv/bin/python -m pytest -m live` |
 
 The browser tests and `npm run screenshots` sign in with the demo password `Demo@1234`. If you
@@ -373,4 +380,5 @@ Git integration instead, leave it unset.
 - The AI service requires the shared `INTERNAL_API_KEY`, and browsers never call it.
 - AI-backed requests are capped per user per UTC day (`AI_DAILY_LIMIT_PATIENT` 100, `AI_DAILY_LIMIT_DOCTOR` 300) and for the whole platform (`AI_DAILY_LIMIT_TOTAL`, SAM `AiDailyLimitTotal`, default 5,000). The counters live in Postgres, so they hold across Lambda instances. Also set an AWS Budgets alert.
 - In production, new doctors stay inactive until the platform admin or their hospital's admin approves them.
+- Admin and hospital-admin access requests need a code sent to the requester's email, and only a full platform admin can approve them. Approved accounts start without a password, so only the email's owner can set one.
 - The public demo admin is read-only (`User.readOnly`): the admin API refuses every change from it. Never publish the password of an admin without that flag.

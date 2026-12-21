@@ -11,3 +11,4 @@ export {
 export { ColumnChart, RankedBars } from './charts.jsx';
 export { ForgotPasswordFlow } from './forgotPassword.jsx';
 export { DEMO_ACCOUNTS, DemoAccountHint } from './demoAccount.jsx';
+export { AccessRequestFlow } from './accessRequest.jsx';
