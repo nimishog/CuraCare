@@ -15,7 +15,7 @@ flowchart LR
     end
 
     subgraph vercel["Vercel (static, CDN)"]
-        citizen["citizen-web<br/>check-in · history · assistant"]
+        citizen["citizen-web<br/>check-in (typed or spoken) · history · assistant"]
         provider["provider-web<br/>review queue · patients"]
         adminweb["admin-web<br/>analytics · facilities · admins"]
         hospitalweb["hospital-web<br/>operations · doctors · departments"]

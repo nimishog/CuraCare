@@ -7,7 +7,7 @@
 | `smoke.js` | Every main endpoint once per role, plus WebSocket sign-in. Run after each deploy. | 1 user | none |
 | `read-load.js` | Patients, doctors and hospital admins using the portals | 10,000 users, one request every 5 s each = **2,000 req/s** | none |
 | `realtime.js` | Open WebSockets, sign-in time on the socket, **emergency alert delivery time** to doctors | 10,000 sockets, 30 emergencies/min | none (the red-flag screen catches the test phrases before any AI call) |
-| `checkin.js` | The full AI check-in (start, answer the AI's questions) | 30 check-ins/min for 5 min | **yes**: about 120 Gemini calls/min |
+| `checkin.js` | The full AI check-in (start, answer the AI's questions) with typed answers; spoken answers (`/transcribe`) aren't load-tested | 30 check-ins/min for 5 min | **yes**: about 120 Gemini calls/min |
 
 ## On AWS: the load-test stack (recommended)
 

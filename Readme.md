@@ -1,7 +1,8 @@
 # CuraCare
 
 AI-assisted patient intake and lifelong medical records for hospital OPDs.
-Patients check in from their phone in their own language. Doctors get an
+Patients check in from their phone in their own language, typing or speaking
+their answers. Doctors get an
 AI-prepared clinical summary and live emergency alerts. Hospitals run their
 operations from a hospital panel, and administrators see regional analytics and
 decide who gets admin access. Citizens can ask questions about their own records
@@ -11,7 +12,7 @@ with a RAG assistant.
 
 | Portal | For | Demo sign-in |
 |---|---|---|
-| [Patients](https://curacare-citizen.vercel.app) | Check-in, medical history, records assistant | Sign up with your own email (a 6-digit code is emailed) |
+| [Patients](https://curacare-citizen.vercel.app) | Check-in (typed or spoken answers), medical history, records assistant | Sign up with your own email (a 6-digit code is emailed) |
 | [Doctors](https://curacare-provider.vercel.app) | Review queue, emergencies, patient records | `demo.doctor@example.com` / `Demo@1234` (review queue with a live emergency) |
 | [Hospital panel](https://curacare-hospital.vercel.app) | One hospital's operations, doctors, departments | `demo.hospital@example.com` / `Demo@1234` |
 | [Admin](https://curacare-admin.vercel.app) | Regional analytics, facilities, doctor approvals, admin access | `demo.admin@example.com` / `Demo@1234` (read-only: every page, no changes) |
@@ -22,29 +23,30 @@ changes (`readOnly` on the user, checked on every admin write) and the portal
 disables its forms.
 
 This is a demo with synthetic data: please don't enter real health
-information. The demo doctor sees check-ins assigned to them, including yours
+information, typed or spoken. The demo doctor sees check-ins assigned to them, including yours
 if you check in at a demo hospital. The backend runs on AWS Lambda in
 Singapore with Neon Postgres, and may take a second to wake up after being idle.
 
 ## Screenshots
 
 <p align="center"><img src="docs/screenshots/landing.png" alt="Landing page (dark theme) with the animated check-in preview" width="900"></p>
+<p align="center"><img src="docs/screenshots/landing-portals.png" alt="Landing page section linking the patient, doctor, hospital and admin portals" width="900"></p>
 
 | Patient: medical history | Patient: records assistant (RAG) |
 |---|---|
 | <img src="docs/screenshots/citizen-history.png" alt="Medical history timeline" width="440"> | <img src="docs/screenshots/citizen-assistant.png" alt="Assistant answering from the patient's own records, with cited visits" width="440"> |
+| **Patient: check-in in five languages** | **Patient: a spoken answer, transcribed in Hindi** |
+| <img src="docs/screenshots/citizen-checkin.png" alt="Check-in form with hospital and language selection" width="440"> | <img src="docs/screenshots/citizen-voice.png" alt="Check-in question in Hindi with the spoken answer transcribed into the answer box to check" width="440"> |
 | **Doctor: review queue with a live emergency** | **Doctor: patient record and AI Q&A** |
 | <img src="docs/screenshots/provider-queue.png" alt="Provider review queue showing an emergency alert and AI intake summary" width="440"> | <img src="docs/screenshots/provider-patient.png" alt="Patient record with visit logging and AI questions about the patient" width="440"> |
-| **Admin: regional analytics (aggregates only)** | **Patient: check-in in five languages** |
-| <img src="docs/screenshots/admin-analytics.png" alt="Admin analytics with check-ins and emergencies per day" width="440"> | <img src="docs/screenshots/citizen-checkin.png" alt="Check-in form with hospital and language selection" width="440"> |
 | **Hospital panel: operations overview** | **Forgot password (doctors, hospital and platform admins)** |
 | <img src="docs/screenshots/hospital-overview.png" alt="Hospital panel with this hospital's emergencies, queue and doctors" width="440"> | <img src="docs/screenshots/forgot-password.png" alt="Password reset with an emailed code" width="440"> |
+| **Admin: regional analytics (aggregates only)** | **Admin: access requests (platform and hospital admins)** |
+| <img src="docs/screenshots/admin-analytics.png" alt="Admin analytics with check-ins and emergencies per day" width="440"> | <img src="docs/screenshots/admin-admins.png" alt="Pending requests to become a platform admin and a hospital admin, with approve and reject" width="440"> |
 | **Patient: overview** | **Light theme and mobile** |
 | <img src="docs/screenshots/citizen-overview.png" alt="Patient overview with stats and recent visits" width="440"> | <img src="docs/screenshots/landing-light.png" alt="Landing page in light theme" width="300"> <img src="docs/screenshots/landing-mobile.png" alt="Landing page on a phone" width="110"> |
-| **Admin: access requests (platform and hospital admins)** | **Landing: one platform, four portals** |
-| <img src="docs/screenshots/admin-admins.png" alt="Pending requests to become a platform admin and a hospital admin, with approve and reject" width="440"> | <img src="docs/screenshots/landing-portals.png" alt="Landing page section linking the patient, doctor, hospital and admin portals" width="440"> |
 
-<sub>Screenshots use the demo data from `npm run seed:demo`. Regenerate them with `npm run screenshots` (stack running). The two AI screenshots need a working `GEMINI_API_KEY`; without one the script keeps the existing images.</sub>
+<sub>Screenshots use the demo data from `npm run seed:demo`. Regenerate them with `npm run screenshots` (stack running). The two AI screenshots need a working `GEMINI_API_KEY`; without one the script keeps the existing images. The spoken-answer screenshot uses Chromium's fake microphone (a tone), so its transcript is supplied: Gemini's real output for the Hindi test recording.</sub>
 
 ## Architecture
 
@@ -58,7 +60,7 @@ flowchart LR
     end
 
     subgraph vercel["Vercel (static, CDN)"]
-        citizen["citizen-web<br/>check-in · history · assistant"]
+        citizen["citizen-web<br/>check-in (typed or spoken) · history · assistant"]
         provider["provider-web<br/>review queue · patients"]
         adminweb["admin-web<br/>analytics · facilities · admins"]
         hospitalweb["hospital-web<br/>operations · doctors · departments"]
@@ -384,6 +386,7 @@ Git integration instead, leave it unset.
 - Never set `DOCTOR_AUTO_APPROVE=true` or `EMAIL_OUTBOX_FILE` in production; the API refuses to start if you do.
 - Passwords are hashed with scrypt; session tokens are random 256-bit values, stored only as SHA-256 hashes and only readable by the API's internal (`system`) database context.
 - The AI service requires the shared `INTERNAL_API_KEY`, and browsers never call it.
+- Spoken answers are never stored: the API passes the recording to the AI service, which sends it to Gemini for the transcript and returns only text. Only the patient portal may use the microphone (`Permissions-Policy: microphone=(self)`); the other portals block it.
 - AI-backed requests are capped per user per UTC day (`AI_DAILY_LIMIT_PATIENT` 100, `AI_DAILY_LIMIT_DOCTOR` 300) and for the whole platform (`AI_DAILY_LIMIT_TOTAL`, SAM `AiDailyLimitTotal`, default 5,000). The counters live in Postgres, so they hold across Lambda instances. Also set an AWS Budgets alert.
 - In production, new doctors stay inactive until the platform admin or their hospital's admin approves them.
 - Admin and hospital-admin access requests need a code sent to the requester's email, and only a full platform admin can approve them. Approved accounts start without a password, so only the email's owner can set one.

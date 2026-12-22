@@ -9,7 +9,8 @@ import { DEMO, URLS, latestOtp, signInPatient, signInWithPassword } from './supp
 const OUT = fileURLToPath(new URL('../docs/screenshots/', import.meta.url));
 mkdirSync(OUT, { recursive: true });
 
-const browser = await chromium.launch();
+// A fake microphone (a tone) for the spoken-answer screenshot.
+const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const desktop = { viewport: { width: 1440, height: 900 }, colorScheme: 'dark' };
 const shots = [];
 const shot = async (page, name, opts = {}) => {
@@ -80,6 +81,28 @@ async function citizen() {
     console.log('  ! citizen-assistant.png kept: the assistant gave no answer (is GEMINI_API_KEY valid?)');
   }
   await ctx.close();
+
+  // A spoken answer in Hindi. The fake microphone only plays a tone, which Gemini
+  // rightly transcribes as no speech, so the transcript is supplied here: it is
+  // what Gemini returned for a real Hindi recording (apps/ai-service/tests/fixtures/speech_hi.wav).
+  const voice = await browser.newContext({ ...desktop, permissions: ['microphone'] });
+  const vp = await voice.newPage();
+  await vp.route('**/api/citizen/sessions/*/transcribe', (route) =>
+    route.fulfill({ json: { success: true, data: { text: 'मुझे कल सुबह से सिरदर्द और हल्का बुखार है।' } } }));
+  await signInPatient(vp);
+  await vp.goto(`${URLS.citizen}/app/check-in`);
+  const vh = vp.getByLabel('Hospital');
+  await vh.locator('option', { hasText: 'CuraCare City Hospital' }).waitFor({ state: 'attached' });
+  await vh.selectOption({ label: 'CuraCare City Hospital, Bengaluru' });
+  await vp.getByRole('group', { name: 'Language for questions' }).getByRole('button', { name: 'हिंदी' }).click();
+  await vp.getByRole('button', { name: /Begin/ }).click();
+  await vp.getByRole('button', { name: 'Speak your answer' }).click();
+  await vp.waitForTimeout(2000);
+  await vp.getByRole('button', { name: 'Stop' }).click();
+  await vp.getByText(/Check the text below/).waitFor();
+  await settle(vp);
+  await shot(vp, 'citizen-voice');
+  await voice.close();
 }
 
 async function provider() {
