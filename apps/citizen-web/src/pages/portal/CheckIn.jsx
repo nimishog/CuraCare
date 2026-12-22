@@ -12,6 +12,8 @@ export default function CheckIn({ onFinished }) {
   const [hospitals, setHospitals] = useState([]);
   const [hospitalId, setHospitalId] = useState('');
   const [departmentId, setDepartmentId] = useState('');
+  const [doctors, setDoctors] = useState([]);
+  const [doctorId, setDoctorId] = useState('');
   const [language, setLanguage] = useState(() => localStorage.getItem('cc-lang') || 'en');
   const [session, setSession] = useState(null);
   const [question, setQuestion] = useState(null);
@@ -35,6 +37,21 @@ export default function CheckIn({ onFinished }) {
 
   const departments = hospitals.find((h) => h.id === hospitalId)?.departments ?? [];
 
+  // Doctors the patient may choose: the hospital's, narrowed to the department if one is chosen.
+  useEffect(() => {
+    if (!hospitalId) { setDoctors([]); setDoctorId(''); return undefined; }
+    let current = true;
+    const query = new URLSearchParams({ hospitalId, ...(departmentId && { departmentId }) });
+    api(`/api/citizen/doctors?${query}`)
+      .then((d) => {
+        if (!current) return;
+        setDoctors(d.doctors);
+        setDoctorId((id) => (d.doctors.some((doc) => doc.id === id) ? id : ''));
+      })
+      .catch(() => current && setDoctors([]));
+    return () => { current = false; };
+  }, [hospitalId, departmentId]);
+
   const start = async () => {
     setBusy(true);
     setError('');
@@ -42,7 +59,7 @@ export default function CheckIn({ onFinished }) {
       localStorage.setItem('cc-lang', language);
       const data = await api('/api/citizen/sessions', {
         method: 'POST',
-        body: { language, ...(hospitalId && { hospitalId }), ...(departmentId && { departmentId }) },
+        body: { language, ...(hospitalId && { hospitalId }), ...(departmentId && { departmentId }), ...(doctorId && { doctorId }) },
       });
       setSession(data.session);
       setQuestion(data.currentQuestion);
@@ -89,7 +106,7 @@ export default function CheckIn({ onFinished }) {
           <motion.div key="setup" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}>
             <Card className="space-y-4">
               <Field label="Hospital">
-                <Select value={hospitalId} onChange={(e) => { setHospitalId(e.target.value); setDepartmentId(''); }}>
+                <Select value={hospitalId} onChange={(e) => { setHospitalId(e.target.value); setDepartmentId(''); setDoctorId(''); }}>
                   <option value="">Select the hospital you're visiting</option>
                   {hospitals.map((h) => <option key={h.id} value={h.id}>{h.name}, {h.city}</option>)}
                 </Select>
@@ -98,6 +115,16 @@ export default function CheckIn({ onFinished }) {
                 <Select value={departmentId} disabled={!hospitalId} onChange={(e) => setDepartmentId(e.target.value)}>
                   <option value="">Let CuraCare decide</option>
                   {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </Select>
+              </Field>
+              <Field label="Doctor" hint="Optional. Otherwise CuraCare picks the doctor with the shortest queue.">
+                <Select value={doctorId} disabled={!hospitalId || !doctors.length} onChange={(e) => setDoctorId(e.target.value)}>
+                  <option value="">{hospitalId && !doctors.length ? 'No doctors listed for this choice' : 'Any available doctor'}</option>
+                  {doctors.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      Dr. {d.fullName}{d.specialization ? `, ${d.specialization}` : ''}
+                    </option>
+                  ))}
                 </Select>
               </Field>
               <fieldset className="space-y-1.5">
@@ -124,7 +151,10 @@ export default function CheckIn({ onFinished }) {
             <Card className="space-y-5 p-6">
               <div className="flex items-center justify-between text-xs text-muted">
                 <span className="font-semibold tracking-wide text-brand uppercase">Question {question.questionNumber}</span>
-                {session.hospital && <span className="flex items-center gap-1"><Building2 className="size-3.5" /> {session.hospital.name}</span>}
+                <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                  {session.hospital && <span className="flex items-center gap-1"><Building2 className="size-3.5" /> {session.hospital.name}</span>}
+                  {session.doctor && <span className="flex items-center gap-1"><Stethoscope className="size-3.5" /> Dr. {session.doctor.fullName}</span>}
+                </span>
               </div>
               <div className="h-1 overflow-hidden rounded-full bg-surface-2">
                 <motion.div className="h-full bg-gradient-to-r from-brand to-accent" animate={{ width: `${Math.min(100, question.questionNumber * 12)}%` }} />

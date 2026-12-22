@@ -374,3 +374,43 @@ export const askAboutPatient = handle(async (req, res) => {
   });
   return res.status(200).json({ success: true, data: result });
 });
+
+/**
+ * Every open emergency at the doctor's hospitals, whoever it is assigned to,
+ * so a doctor who was offline when the live alert went out still sees it.
+ * Row-level security decides what is visible (escalated check-ins at their
+ * hospitals); patient names stay hidden until a doctor responds.
+ */
+export const listHospitalEmergencies = handle(async (req, res) => {
+  const alerts = await req.db.emergencyAlert.findMany({
+    where: { resolved: false, deletedAt: null, session: { hospitalId: { not: null }, deletedAt: null } },
+    orderBy: { createdAt: 'asc' },
+    take: 50,
+    select: {
+      id: true, flaggedReason: true, createdAt: true, escalatedAt: true, doctorId: true,
+      session: { select: { id: true, doctorId: true, structuredAiData: true, hospital: { select: { id: true, name: true } } } },
+    },
+  });
+  // Doctor names come from the system context: a doctor's own context sees only their profile.
+  const ids = [...new Set(alerts.map((a) => a.session.doctorId ?? a.doctorId).filter(Boolean))];
+  const doctors = ids.length
+    ? await systemPrisma.doctorProfile.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true } })
+    : [];
+  const nameOf = Object.fromEntries(doctors.map((d) => [d.id, d.fullName]));
+  const me = req.user.doctorProfileId;
+
+  const emergencies = alerts.map((a) => {
+    const assignedId = a.session.doctorId ?? a.doctorId;
+    return {
+      alertId: a.id,
+      sessionId: a.session.id,
+      flaggedReason: a.flaggedReason,
+      chiefComplaint: a.session.structuredAiData?.chief_complaint ?? null,
+      hospital: a.session.hospital,
+      createdAt: a.createdAt,
+      escalated: Boolean(a.escalatedAt),
+      assignedTo: assignedId ? { id: assignedId, fullName: nameOf[assignedId] ?? null, isMe: assignedId === me } : null,
+    };
+  });
+  return res.status(200).json({ success: true, data: { emergencies } });
+});

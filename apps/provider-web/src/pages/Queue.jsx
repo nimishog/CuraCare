@@ -5,6 +5,7 @@ import {
   AlertTriangle, ClipboardCheck, FileText, Inbox, MessageSquareText, Plus, Printer, Trash2, Wifi, WifiOff,
 } from 'lucide-react';
 import { api } from '@curacare/sdk';
+import HospitalEmergencies from './HospitalEmergencies.jsx';
 import {
   Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, PatientCard, Spinner, StatusBadge,
   Textarea, cn, formatDateTime,
@@ -112,6 +113,12 @@ export default function Queue({ user, tick, live, focusSession }) {
         }
       />
       {error && <Alert tone="danger" className="mb-4" action={<button className="cursor-pointer" onClick={() => setError('')}>✕</button>}>{error}</Alert>}
+
+      <HospitalEmergencies
+        tick={tick}
+        onResponded={() => load()}
+        onOpen={(sessionId) => { setTab('mine'); setSelected(sessionId); }}
+      />
 
       <div className="grid gap-6 lg:grid-cols-[20rem_1fr]">
         {/* queue */}

@@ -140,7 +140,8 @@ sequenceDiagram
     AI-->>A: emergency (screen or AI triage)
     A->>DB: session ESCALATED, create alert
     A->>WS: push emergency_alert
-    WS-->>D: alert on the review queue
+    WS-->>D: alert to every doctor at the hospital
+    Note over D: also listed under "Open emergencies<br/>at your hospital" on each doctor's queue
     A->>S: schedule check in 10 min (one-off)
     alt a doctor acknowledges in time
         D->>WS: ack_emergency

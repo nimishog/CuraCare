@@ -19,6 +19,13 @@ test.describe('citizen portal', () => {
     await expect(languages.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
     await languages.getByRole('button', { name: 'हिंदी' }).click();
     await expect(languages.getByRole('button', { name: 'हिंदी' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Choosing a doctor is optional: the list fills once a hospital is chosen.
+    const doctor = page.getByRole('combobox', { name: /^Doctor/ });
+    await expect(doctor).toBeDisabled();
+    await hospital.selectOption({ label: 'CuraCare City Hospital, Bengaluru' });
+    await expect(doctor.locator('option', { hasText: 'Dr. Ananya Rao' })).toHaveCount(1);
+    await expect(doctor).toHaveValue('');
   });
 
   test('a spoken answer is recorded, uploaded and put in the answer box to check', async ({ page }) => {
@@ -66,6 +73,15 @@ test.describe('provider portal', () => {
     await expect(page.getByRole('heading', { name: 'Review queue' })).toBeVisible();
     await expect(page.getByText('Live alerts on')).toBeVisible();
     await expect(page.getByText('AI intake summary')).toBeVisible();
+  });
+
+  test("another doctor at the hospital also sees the emergency, and who it's assigned to", async ({ page }) => {
+    // The demo emergency belongs to the demo doctor; the gastroenterologist works at the same hospital.
+    await signInWithPassword(page, `${URLS.provider}/login`, { email: 'demo.gastro@example.com', password: DEMO.doctor.password });
+    const panel = page.getByRole('region', { name: /Open emergencies at your hospital/ });
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText(/Assigned to Dr\. Ananya Rao/).first()).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Respond' }).first()).toBeEnabled();
   });
 
   test('doctor can search a patient and open their history', async ({ page }) => {

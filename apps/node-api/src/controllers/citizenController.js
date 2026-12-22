@@ -54,8 +54,14 @@ async function loadOwnSession(req, select = sessionView) {
   return rest;
 }
 
+/** Doctors the patient may choose at a hospital (optionally one department). */
+export const listDoctors = handle(async (req, res) => {
+  const doctors = await assignmentService.listChoosableDoctors(req.query);
+  return res.status(200).json({ success: true, data: { doctors } });
+});
+
 export const startSession = handle(async (req, res) => {
-  const { hospitalId, departmentId, language } = req.body;
+  const { hospitalId, departmentId, doctorId, language } = req.body;
   const patientId = req.user.patientProfileId;
 
   if (hospitalId) {
@@ -71,6 +77,14 @@ export const startSession = handle(async (req, res) => {
       where: { hospitalId_departmentId: { hospitalId, departmentId } },
     });
     if (!link) throw badRequest('This department is not available at the selected hospital');
+  }
+  if (doctorId) {
+    const choosable = await assignmentService.listChoosableDoctors({ hospitalId, departmentId });
+    if (!choosable.some((d) => d.id === doctorId)) {
+      throw badRequest(departmentId
+        ? "That doctor isn't available in this department at the selected hospital"
+        : "That doctor isn't available at the selected hospital");
+    }
   }
 
   const session = await req.db.intakeSession.create({
@@ -95,7 +109,9 @@ export const startSession = handle(async (req, res) => {
   }
 
   try {
-    await assignmentService.assignDoctorToSession(session.id);
+    // The patient's choice if they made one (checked above), otherwise the least busy.
+    const chosen = doctorId ? await assignmentService.assignChosenDoctor(session.id, doctorId) : null;
+    if (!chosen) await assignmentService.assignDoctorToSession(session.id);
   } catch (error) {
     console.warn('[Session] Auto-assignment failed:', error.message);
   }

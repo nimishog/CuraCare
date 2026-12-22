@@ -93,6 +93,43 @@ class AssignmentService {
   }
 
   /**
+   * Doctors a patient can choose for a check-in: approved and active, working
+   * at the hospital (and in the department, when one is chosen). Names and
+   * specialties only, never workload.
+   */
+  async listChoosableDoctors({ hospitalId, departmentId }) {
+    const where = { ...activeDoctorWhere, hospitals: { some: { hospitalId } } };
+    if (departmentId) where.departments = { some: { departmentId } };
+    const doctors = await prisma.doctorProfile.findMany({
+      where,
+      orderBy: { fullName: 'asc' },
+      select: {
+        id: true, fullName: true, specialization: true,
+        departments: { select: { department: { select: { id: true, name: true } } } },
+      },
+    });
+    return doctors.map(({ departments, ...d }) => ({ ...d, departments: departments.map((x) => x.department) }));
+  }
+
+  /**
+   * Assigns the doctor the patient chose, after checking they can take the
+   * check-in. Runs in the system context, like automatic assignment, so the
+   * DoctorPatient trigger grants the doctor access to the patient.
+   */
+  async assignChosenDoctor(sessionId, doctorId) {
+    const session = await prisma.intakeSession.findUnique({
+      where: { id: sessionId },
+      select: { hospitalId: true, departmentId: true, doctorId: true },
+    });
+    if (!session?.hospitalId) return null;
+    const [doctor] = await this.listChoosableDoctors({ hospitalId: session.hospitalId, departmentId: session.departmentId })
+      .then((list) => list.filter((d) => d.id === doctorId));
+    if (!doctor) return null;
+    const { count } = await prisma.intakeSession.updateMany({ where: { id: sessionId, doctorId: null }, data: { doctorId } });
+    return count ? doctorId : session.doctorId;
+  }
+
+  /**
    * Moves an emergency session to another doctor at the same hospital (or in
    * the same department when the session has no hospital).
    * Returns the new doctor profile ID or null.

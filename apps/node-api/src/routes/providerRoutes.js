@@ -40,6 +40,8 @@ router.get('/patients/:id', validate({ params: idParams }), provider.getPatient)
 router.post('/patients/:id/records', validate({ params: idParams, body: recordBody }), provider.createRecord);
 router.post('/patients/:id/ask', validate({ params: idParams, body: chatBody }), aiQuota, provider.askAboutPatient);
 
+// Open emergencies at the doctor's hospitals, whoever they're assigned to.
+router.get('/emergencies', provider.listHospitalEmergencies);
 router.post('/alerts/:alertId/acknowledge', validate({ params: alertParams, body: acknowledgeBody }), provider.acknowledgeEmergency);
 
 export default router;
