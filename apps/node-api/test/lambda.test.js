@@ -62,6 +62,39 @@ describe('HTTP handler (Lambda Function URL)', () => {
   });
 });
 
+describe('HTTP handler: binary uploads', () => {
+  test('a Function URL delivers a recording base64-encoded, and the transcribe route reads it', async () => {
+    const { systemPrisma: db } = prisma;
+    const { createSession } = await import('../src/services/sessionService.js');
+    const tag = Date.now();
+    const user = await db.user.create({
+      data: {
+        loginId: `P_LT${tag}`, role: 'PATIENT', emailVerified: true,
+        patientProfile: { create: { patientId: `P_LT${tag}`, email: `lambda.audio.${tag}@example.com`, fullName: 'Lambda Audio', dateOfBirth: new Date('1990-01-01') } },
+      },
+      include: { patientProfile: true },
+    });
+    const session = await db.intakeSession.create({ data: { patientId: user.patientProfile.id, sourceLanguage: 'ta' } });
+    const token = await createSession(user.id);
+
+    const audio = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x00, 0xff, 0x80, 0x7f]); // not valid UTF-8
+    const event = {
+      ...urlEvent('POST', `/api/citizen/sessions/${session.id}/transcribe`),
+      headers: { 'content-type': 'audio/webm;codecs=opus', authorization: `Bearer ${token}`, host: 'abc.lambda-url.ap-south-1.on.aws' },
+      body: audio.toString('base64'),
+      isBase64Encoded: true,
+    };
+    const before = ai.calls.length;
+    const r = await http(event, {});
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal(JSON.parse(r.body).data.text, 'எனக்கு நேற்றிலிருந்து காய்ச்சல்');
+    const call = ai.calls.slice(before).find((c) => c.path === '/api/v1/audio/transcribe');
+    assert.equal(call.body.language, 'ta');
+
+    await db.user.delete({ where: { id: user.id } });
+  });
+});
+
 describe('WebSocket handler (API Gateway)', () => {
   const ctx = (routeKey, body) => ({
     requestContext: { routeKey, connectionId: `test-${process.pid}`, domainName: 'xyz.execute-api.ap-south-1.amazonaws.com', stage: 'prod' },

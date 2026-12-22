@@ -26,4 +26,15 @@ router.get('/sessions/:id', validate({ params: idParams }), citizen.getSession);
 router.get('/sessions/:id/status', validate({ params: idParams }), citizen.getSessionStatus);
 router.post('/sessions/:id/answer', validate({ params: idParams, body: submitAnswerBody }), aiQuota, citizen.submitAnswer);
 
+// A spoken answer to text. Answers are capped at 90 s in the browser (WebM/Opus
+// is ~0.3 MB a minute); 3 MB stays well inside a Lambda Function URL's 6 MB.
+router.post(
+  '/sessions/:id/transcribe',
+  validate({ params: idParams }),
+  express.raw({ type: 'audio/*', limit: '3mb' }),
+  citizen.requireRecording,
+  aiQuota,
+  citizen.transcribeAnswer,
+);
+
 export default router;

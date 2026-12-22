@@ -34,6 +34,8 @@ ARG APP=citizen-web
 # Security fixes for the Alpine packages (e.g. OpenSSL, brotli) since the base image was built.
 RUN apk upgrade --no-cache
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+# The patient portal records spoken answers, so it alone may use the microphone.
+RUN if [ "$APP" = citizen-web ]; then sed -i 's/microphone=()/microphone=(self)/' /etc/nginx/conf.d/default.conf; fi
 COPY --from=build /repo/apps/${APP}/dist /usr/share/nginx/html
 EXPOSE 80
 HEALTHCHECK --interval=15s --timeout=3s CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1

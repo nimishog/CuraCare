@@ -78,8 +78,7 @@ flowchart LR
         pg[("PostgreSQL<br/>row-level security<br/>pgvector · HNSW")]
     end
 
-    gemini["Gemini<br/>structuring · triage · embeddings · RAG"]
-    groq["Groq Whisper<br/>speech to text"]
+    gemini["Gemini<br/>speech to text · structuring · triage<br/>embeddings · RAG"]
     gmail["Gmail SMTP<br/>sign-in codes"]
 
     patient --> citizen
@@ -95,7 +94,7 @@ flowchart LR
     wsfn --> pg
     jobs --> pg
     api -- "internal API key" --> ai
-    ai --> gemini & groq
+    ai --> gemini
     api --> gmail
     api -- "schedule escalation" --> sched --> jobs
     api & jobs -- "push events" --> wsapi
@@ -114,7 +113,8 @@ flow) and the monorepo layout are in [docs/architecture.md](docs/architecture.md
 | Emergency screen | Every answer is screened before any LLM call (`apps/ai-service/app/services/clinical_engine.py`). Each red flag has several phrasings ("chest pain", "pain in my chest", "can't breathe", "passed out"). A mention negated in its own clause ("no chest pain", "denies shortness of breath, fainting or seizures") is ignored, while "not sure if it's chest pain" and "can't stop vomiting blood" still count. When unsure it flags, so a human sees the case; the Gemini turn can also raise an emergency the screen misses. |
 | Escalation | When an emergency is raised, a one-off EventBridge Scheduler event fires after 10 minutes. Nothing runs while there are no emergencies, so Neon can scale to zero. |
 | OTP | Hashed codes in Postgres with per-email and per-IP limits, resend cooldown and attempt lockout. Sent through Gmail SMTP. |
-| AI models | `gemini-3.6-flash` for intake, triage and vision, `gemini-3.5-flash-lite` for translation, record Q&A and as the fallback, `gemini-embedding-001` for embeddings, Groq `whisper-large-v3` for speech (`apps/ai-service/app/core/config.py`, each overridable by env). The speech-to-text and prescription-reading endpoints exist in the AI service, but the portals don't use them yet: check-ins are typed. Use stable model names: the SDK calls Gemini's `v1` API, where `-latest` aliases such as `gemini-flash-lite-latest` don't exist. |
+| Spoken answers | On each check-in question the patient can tap **Speak your answer** (up to 90 s; WebM/Opus from Chrome and Android, MP4 from Safari and iPhone). The API sends the recording to Gemini for a word-for-word transcript in the check-in's language and script, and keeps nothing. The text goes into the answer box: the patient checks or corrects it and presses Next, so it then gets the same red-flag screen as a typed answer. Silence never becomes words: the browser doesn't upload a recording whose level never rises above silence, and Gemini answers in a `{speech, text}` JSON shape, where no speech means an empty transcript (with free text it had invented answers for silent clips). |
+| AI models | `gemini-3.6-flash` for intake, triage and vision, `gemini-3.5-flash-lite` for speech to text, translation, record Q&A and as the fallback, `gemini-embedding-001` for embeddings (`apps/ai-service/app/core/config.py`, each overridable by env). Gemini is the only AI provider, with one API key. The prescription-reading endpoint exists in the AI service, but no portal uses it yet. Use stable model names: the SDK calls Gemini's `v1` API, where `-latest` aliases such as `gemini-flash-lite-latest` don't exist. |
 
 ### Cost: scales to zero
 
@@ -131,7 +131,7 @@ Prerequisites: Node 20.19+ (22 matches production), Python 3.12+ (3.13 matches p
 ```bash
 npm install                                   # all workspaces
 cp apps/node-api/.env.example apps/node-api/.env      # set DATABASE_URL / DATABASE_MIGRATION_URL, Gmail SMTP
-cp apps/ai-service/.env.example apps/ai-service/.env  # GEMINI_API_KEY, GROQ_API_KEY
+cp apps/ai-service/.env.example apps/ai-service/.env  # GEMINI_API_KEY
 for a in citizen-web provider-web admin-web hospital-web; do cp apps/$a/.env.example apps/$a/.env; done
 
 cd apps/node-api
@@ -265,10 +265,10 @@ Then put the four Vercel URLs in the SAM `FrontendUrls` parameter (CORS) and red
 
 | Suite | What it covers | Command |
 |---|---|---|
-| API (138 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage, the short per-instance cache), the one-statement patient pages (checked field for field against the Prisma version), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, the read-only demo admin, admin and hospital-admin access requests (code-verified requests, approval, rejection, revoking), Lambda handlers | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
-| AI service (76 tests) | Schemas, red-flag screen (phrasings, negation, clause scope), question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
-| Browser (33 tests) | Landing page and its links to all four portals (desktop and mobile), requesting admin and hospital admin access, passwordless sign-in, demo-account sign-in (and the read-only admin), provider queue, patient search and walk-in verification, assistant Retry and backoff, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
-| Live AI (16 tests) | The real Gemini/Groq APIs (costs tokens) | `cd apps/ai-service && .venv/bin/python -m pytest -m live` |
+| API (146 tests) | OTP sign-in and abuse limits, password sign-in and lockout, sessions (expiry, revocation, hashed storage, the short per-instance cache), the one-statement patient pages (checked field for field against the Prisma version), doctor approval, password reset, hospital-admin scoping, **row-level security checked directly in Postgres**, intake → review → records → RAG, emergencies and escalation, admin analytics without PII, the read-only demo admin, admin and hospital-admin access requests (code-verified requests, approval, rejection, revoking), spoken answers (ownership, size and format limits, AI allowance), Lambda handlers including base64 audio uploads | `npm run test:db -w @curacare/node-api` once, then `npm test -w @curacare/node-api` |
+| AI service (93 tests) | Schemas, red-flag screen (phrasings, negation, clause scope), transcription (audio types, Gemini's JSON reply, no speech), question limits, error handling, internal-key auth | `npm test -w @curacare/ai-service` |
+| Browser (34 tests) | Landing page and its links to all four portals (desktop and mobile), requesting admin and hospital admin access, a spoken answer through Chromium's fake microphone, passwordless sign-in, demo-account sign-in (and the read-only admin), provider queue, patient search and walk-in verification, assistant Retry and backoff, admin charts and health, hospital panel, forgot-password screens | `npm run test:e2e` (needs the stack running and `seed:demo`) |
+| Live AI (16 tests) | The real Gemini API, including transcribing English (browser WebM) and Hindi speech and silence (costs tokens) | `cd apps/ai-service && .venv/bin/python -m pytest -m live` |
 
 The browser tests and `npm run screenshots` sign in with the demo password `Demo@1234`. If you
 changed it locally, set `E2E_DEMO_PASSWORD` (or `E2E_DOCTOR_PASSWORD` / `E2E_ADMIN_PASSWORD`), e.g.
@@ -371,7 +371,7 @@ One-time setup:
 | Secrets | Variables |
 |---|---|
 | `DATABASE_URL` (Neon pooled, as `curacare_app`), `DATABASE_MIGRATION_URL` (Neon direct, owner), `APP_DB_PASSWORD` | `AWS_DEPLOY_ROLE_ARN` (output of step 1), `AWS_REGION`, `STACK_NAME` |
-| `GEMINI_API_KEY`, `GROQ_API_KEY`, `INTERNAL_API_KEY` (random, `openssl rand -hex 32`) | `FRONTEND_URLS` (the 4 portal URLs, comma-separated), `CITIZEN_URL`, `PROVIDER_URL`, `ADMIN_URL`, `HOSPITAL_URL` |
+| `GEMINI_API_KEY`, `INTERNAL_API_KEY` (random, `openssl rand -hex 32`) | `FRONTEND_URLS` (the 4 portal URLs, comma-separated), `CITIZEN_URL`, `PROVIDER_URL`, `ADMIN_URL`, `HOSPITAL_URL` |
 | `SMTP_USER`, `SMTP_PASS` (Gmail App Password; set it with the `gh secret set` prompt or the GitHub website, since `gh` run without a terminal saves an empty value) | |
 | `VERCEL_TOKEN` | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_CITIZEN`, `VERCEL_PROJECT_ID_PROVIDER`, `VERCEL_PROJECT_ID_ADMIN`, `VERCEL_PROJECT_ID_HOSPITAL` |
 | | Optional: `API_RATE_LIMIT_PER_MINUTE` (default 300; raise only during a load test) |

@@ -11,7 +11,6 @@ parameter_overrides = [
   "Stage=prod",
   "DatabaseUrl=postgresql://...-pooler.../neondb?sslmode=require",
   "GeminiApiKey=...",
-  "GroqApiKey=...",
   "InternalApiKey=<openssl rand -hex 32>",
   "SmtpUser=you@gmail.com",
   "SmtpPass=<gmail app password>",

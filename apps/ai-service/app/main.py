@@ -68,7 +68,7 @@ async def health_check():
             "text": settings.GEMINI_TEXT_MODEL,
             "translation": settings.GEMINI_TRANSLATION_MODEL,
             "vision": settings.GEMINI_VISION_MODEL,
-            "transcription": settings.GROQ_TRANSCRIPTION_MODEL,
+            "transcription": settings.GEMINI_TRANSCRIPTION_MODEL,
             "rag": settings.GEMINI_RAG_MODEL,
             "fallback": settings.GEMINI_FALLBACK_MODELS,
         },

@@ -1,8 +1,9 @@
-// Deterministic stand-in for the AI service (no Gemini/Groq calls). Used by the
+// Deterministic stand-in for the AI service (no Gemini calls). Used by the
 // API and browser tests, docker-compose without API keys, and the load-test
 // stack on AWS (UseStubAi=true), so load tests cost no AI tokens and measure
 // CuraCare itself. Same contract as apps/ai-service:
-//   POST /api/v1/intake/process  POST /api/v1/rag/embed  POST /api/v1/rag/answer  GET /health
+//   POST /api/v1/intake/process  POST /api/v1/rag/embed  POST /api/v1/rag/answer
+//   POST /api/v1/audio/transcribe  GET /health
 //
 // Local: node test/support/stubAi.js --port 8001 --key <INTERNAL_API_KEY>
 // Lambda: src/lambda/stubAi.js
@@ -63,6 +64,27 @@ function ragAnswer(req) {
   };
 }
 
+// What the stub "hears", per check-in language. A recording whose file part
+// contains the bytes "SILENCE" is treated as silent (an empty transcript).
+const SPOKEN = {
+  en: 'I have had a fever since yesterday',
+  hi: 'मुझे कल से बुखार है',
+  bn: 'আমার গতকাল থেকে জ্বর',
+  ml: 'എനിക്ക് ഇന്നലെ മുതൽ പനി ഉണ്ട്',
+  ta: 'எனக்கு நேற்றிலிருந்து காய்ச்சல்',
+};
+
+async function transcribe(req, calls) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const raw = Buffer.concat(chunks);
+  const text = raw.toString('latin1');
+  const language = text.match(/name="language"\r\n\r\n(\w+)/)?.[1] ?? 'en';
+  const fileType = text.match(/name="file"; filename="[^"]*"\r\nContent-Type: ([^\r]+)/)?.[1] ?? null;
+  calls.push({ path: req.url, body: { language, fileType, bytes: raw.length } });
+  return { status: 'success', raw_transcript: text.includes('SILENCE') ? '' : (SPOKEN[language] ?? SPOKEN.en) };
+}
+
 /** The stub's (req, res) handler. `calls` collects requests (for tests). */
 export function createStubHandler({ key = '', calls = [] } = {}) {
   return async (req, res) => {
@@ -74,6 +96,7 @@ export function createStubHandler({ key = '', calls = [] } = {}) {
       return send(200, { status: 'healthy', service: 'CuraCare AI stub', models: { text: 'stub', rag: 'stub' } });
     }
     if (key && req.headers['x-internal-api-key'] !== key) return send(401, { detail: 'Invalid or missing internal API key' });
+    if (req.url === '/api/v1/audio/transcribe') return send(200, await transcribe(req, calls));
     let raw = '';
     for await (const chunk of req) raw += chunk;
     let body;

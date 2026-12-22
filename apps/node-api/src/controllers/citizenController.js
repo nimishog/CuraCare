@@ -118,6 +118,41 @@ export const getSessionStatus = handle(async (req, res) => {
   return res.status(200).json({ success: true, data: { session } });
 });
 
+// What browsers record: WebM/Opus (Chrome, Android), MP4/AAC (Safari, iPhone),
+// Ogg/Opus (Firefox); plus common audio files.
+const AUDIO_EXTENSIONS = {
+  'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/aac': 'aac',
+  'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav',
+};
+
+/**
+ * A spoken answer as text. Nothing is stored: the text goes back to the
+ * patient, who checks it and sends it as a normal answer, so it then gets the
+ * same red-flag screen and intake processing as a typed one.
+ */
+const recordingType = (req) => String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+
+/** Checks the upload is a non-empty recording before it can use the daily AI allowance. */
+export function requireRecording(req, res, next) {
+  if (!AUDIO_EXTENSIONS[recordingType(req)]) {
+    return res.status(415).json({ success: false, message: 'Unsupported recording format' });
+  }
+  if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+    return res.status(400).json({ success: false, message: 'The recording is empty' });
+  }
+  return next();
+}
+
+export const transcribeAnswer = handle(async (req, res) => {
+  const type = recordingType(req);
+  const extension = AUDIO_EXTENSIONS[type];
+  const session = await loadOwnSession(req, { id: true, status: true, sourceLanguage: true });
+  if (session.status !== 'PENDING') throw badRequest('This intake session is no longer active');
+
+  const result = await aiClient.transcribeAudio(req.body, `answer.${extension}`, type, session.sourceLanguage, { requestId: req.id });
+  return res.status(200).json({ success: true, data: { text: result?.raw_transcript ?? '' } });
+});
+
 export const submitAnswer = handle(async (req, res) => {
   const { answer, questionNumber } = req.body;
   const session = await loadOwnSession(req, {

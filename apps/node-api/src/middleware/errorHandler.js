@@ -33,6 +33,11 @@ function errorHandler(err, req, res, next) {
     return res.status(status).json({ success: false, message });
   }
 
+  // A recording (or other body) over the route's size limit
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ success: false, message: 'That recording is too long. Please keep answers under 90 seconds.' });
+  }
+
   // Malformed JSON body from express.json()
   if (err?.type === 'entity.parse.failed') {
     return res.status(400).json({ success: false, message: 'Malformed JSON body' });

@@ -8,7 +8,6 @@ class Settings(BaseSettings):
     VERSION: str = "1.0.0"
     API_V1_STR: str = "/api/v1"
 
-    GROQ_API_KEY: str  # REQUIRED
     GEMINI_API_KEY: str  # REQUIRED
 
     # Shared secret the Express gateway sends as X-Internal-API-Key.
@@ -25,7 +24,9 @@ class Settings(BaseSettings):
     GEMINI_VISION_MODEL: str = "gemini-3.6-flash"
     # Grounded Q&A over a handful of records: a lite model is fast and sufficient.
     GEMINI_RAG_MODEL: str = "gemini-3.5-flash-lite"
-    GROQ_TRANSCRIPTION_MODEL: str = "whisper-large-v3"
+    # Patients' spoken answers to text, verbatim. The lite model transcribed test
+    # clips (WAV, WebM/Opus, MP4) as exactly as the full model, in ~1.4 s.
+    GEMINI_TRANSCRIPTION_MODEL: str = "gemini-3.5-flash-lite"
     # Tried in order when the primary model is overloaded (429/503) or too slow.
     GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash-lite"
     # Per-attempt timeout; a slower call fails over to the next model.
@@ -38,7 +39,7 @@ class Settings(BaseSettings):
     GEMINI_THINKING_LEVEL: str = "low"
 
     # File limits
-    MAX_AUDIO_SIZE_MB: int = 25
+    MAX_AUDIO_SIZE_MB: int = 10
     MAX_IMAGE_SIZE_MB: int = 10
 
 

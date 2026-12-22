@@ -21,6 +21,35 @@ test.describe('citizen portal', () => {
     await expect(languages.getByRole('button', { name: 'हिंदी' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test('a spoken answer is recorded, uploaded and put in the answer box to check', async ({ page }) => {
+    test.setTimeout(120_000);
+    // The API route has its own tests (stub AI) and Gemini its live tests; here the
+    // upload is checked and answered in the browser, so this runs without an AI key.
+    let upload = null;
+    await page.route('**/api/citizen/sessions/*/transcribe', async (route) => {
+      const request = route.request();
+      upload = { type: request.headers()['content-type'], bytes: request.postDataBuffer()?.length ?? 0 };
+      await route.fulfill({ json: { success: true, data: { text: 'I have had a fever since yesterday' } } });
+    });
+
+    await signInPatient(page);
+    await page.getByRole('button', { name: 'Check in', exact: true }).first().click();
+    const hospital = page.getByLabel('Hospital');
+    await expect(hospital.locator('option')).not.toHaveCount(1);
+    await hospital.selectOption({ index: 1 });
+    await page.getByRole('button', { name: /Begin/ }).click();
+
+    await page.getByRole('button', { name: 'Speak your answer' }).click();
+    await expect(page.getByText(/Listening… 0:0\d \/ 1:30/)).toBeVisible();
+    await page.waitForTimeout(2500);
+    await page.getByRole('button', { name: 'Stop' }).click();
+
+    await expect(page.getByLabel('Your answer')).toHaveValue('I have had a fever since yesterday');
+    await expect(page.getByText(/Check the text below/)).toBeVisible();
+    expect(upload.type).toMatch(/^audio\/(webm|ogg|mp4)/);
+    expect(upload.bytes).toBeGreaterThan(1000);
+  });
+
   test('a wrong code is rejected', async ({ page }) => {
     await page.goto(`${URLS.citizen}/login`);
     await page.getByLabel('Email address').fill(`wrong.${Date.now()}@example.com`);

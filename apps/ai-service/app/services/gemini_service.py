@@ -308,6 +308,52 @@ Return ONLY valid JSON matching the original schema.
         )
         return response.text or ""
 
+    # Asking for {"speech": bool, "text": str} rather than "reply with nothing" when
+    # silent: with free text, the model returned invented answers or subtitle
+    # timestamps for silent clips. With this schema and prompt it returned no
+    # speech for silence and room noise in 20 of 20 tries, and exact text for speech.
+    TRANSCRIPT_SCHEMA = {
+        "type": "object",
+        "properties": {"speech": {"type": "boolean"}, "text": {"type": "string"}},
+        "required": ["speech", "text"],
+    }
+
+    async def transcribe_audio(self, audio_bytes: bytes, mime_type: str, language: str) -> str:
+        """
+        A patient's spoken answer as text, word for word, in the check-in language
+        and its own script. Returns "" when there is no clear speech. The text
+        then goes through the same steps as a typed answer (red-flag screen,
+        translation, the intake turn), so nothing here interprets it.
+        """
+        lang_name = LANGUAGE_NAMES.get(language, "English")
+        response = await self._generate_with_retry(
+            model=settings.GEMINI_TRANSCRIPTION_MODEL,
+            contents=[
+                types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+                (
+                    "You are a careful medical transcriber. Transcribe only words that are clearly audible "
+                    "in this recording of a patient. Write them exactly as spoken, word for word, in "
+                    f"{lang_name}, in its native script; never translate, summarise, correct, guess or add "
+                    "words, and no timestamps. Silence, background noise, breathing or unclear sounds are "
+                    "not speech. If you cannot clearly hear spoken words, set speech to false and text to "
+                    "an empty string."
+                ),
+            ],
+            config=types.GenerateContentConfig(
+                temperature=0,
+                response_mime_type="application/json",
+                response_schema=self.TRANSCRIPT_SCHEMA,
+            ),
+        )
+        try:
+            result = json.loads(response.text or "{}")
+        except json.JSONDecodeError:
+            logger.warning("Transcription was not valid JSON; treating it as no speech")
+            return ""
+        if not result.get("speech"):
+            return ""
+        return str(result.get("text") or "").strip()
+
     async def translate_to_english(self, text: str, source_lang: str) -> str:
         """
         Translate text from source language to English using translation model.

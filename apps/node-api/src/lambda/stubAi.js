@@ -1,5 +1,5 @@
 // AWS Lambda entry point for the stub AI service (load-test stack only,
-// UseStubAi=true): same contract as the real AI service, no Gemini/Groq calls.
+// UseStubAi=true): same contract as the real AI service, no Gemini calls.
 import serverless from 'serverless-http';
 import { createStubHandler } from '../stubAi.js';
 

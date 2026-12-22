@@ -39,12 +39,12 @@ export async function startTestApi() {
       return { status: res.status, json, data: json.data, headers: res.headers };
     },
 
-    /** Latest OTP code sent to `email` (captured by the test outbox). */
     /** Notices (emails without a code) sent to an address, oldest first. */
     notices(email) {
       return testOutbox.filter((m) => m.to === email && !m.code);
     },
 
+    /** Latest OTP code sent to `email` (captured by the test outbox). */
     otp(email) {
       const msg = [...testOutbox].reverse().find((m) => m.to === email && m.code);
       if (!msg) throw new Error(`No OTP captured for ${email}`);

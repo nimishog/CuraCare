@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, ArrowRight, Building2, CheckCircle2, Phone, Stethoscope } from 'lucide-react';
 import { api, useRealtime, LANGUAGES } from '@curacare/sdk';
 import { Alert, Button, Card, Field, PageHeader, Select, Textarea, cn } from '@curacare/ui';
+import VoiceAnswer from './VoiceAnswer.jsx';
 
 export default function CheckIn({ onFinished }) {
   const navigate = useNavigate();
@@ -148,7 +149,14 @@ export default function CheckIn({ onFinished }) {
                 </div>
               )}
 
+              <VoiceAnswer
+                key={question.questionNumber}
+                sessionId={session.id}
+                disabled={busy}
+                onText={(text) => setAnswer((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))}
+              />
               <Textarea
+                aria-label="Your answer"
                 rows={question.options?.length ? 2 : 4}
                 placeholder={question.options?.length ? 'Or describe in your own words' : 'Type your answer'}
                 value={answer}

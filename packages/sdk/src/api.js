@@ -28,7 +28,9 @@ function retryAfterSeconds(response) {
  * which signs the portal out.
  */
 export async function api(path, { method = 'GET', body, auth: withAuth = true, token: explicitToken, signal } = {}) {
-  const headers = { 'Content-Type': 'application/json' };
+  // A Blob (e.g. a recording) is sent as-is with its own type; anything else as JSON.
+  const isBlob = typeof Blob !== 'undefined' && body instanceof Blob;
+  const headers = { 'Content-Type': isBlob ? body.type || 'application/octet-stream' : 'application/json' };
   const token = explicitToken ?? (withAuth ? getToken() : null);
   if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -38,7 +40,7 @@ export async function api(path, { method = 'GET', body, auth: withAuth = true, t
       method,
       headers,
       signal,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || isBlob ? body : JSON.stringify(body),
     });
   } catch (err) {
     if (err.name === 'AbortError') throw err;

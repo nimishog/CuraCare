@@ -99,9 +99,11 @@ class AIClient {
     return this.post('/api/v1/rag/answer', payload, opts);
   }
 
-  transcribeAudio(fileBuffer, filename, contentType, opts) {
+  /** A recorded answer as text, in the check-in language ('en', 'hi', 'bn', 'ml', 'ta'). */
+  transcribeAudio(fileBuffer, filename, contentType, language, opts) {
     const form = new FormData();
     form.append('file', new Blob([fileBuffer], { type: contentType }), filename);
+    form.append('language', language || 'en');
     return this.post('/api/v1/audio/transcribe', form, opts);
   }
 

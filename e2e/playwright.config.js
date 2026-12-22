@@ -18,7 +18,15 @@ export default defineConfig({
     colorScheme: 'dark',
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'desktop',
+      use: {
+        ...devices['Desktop Chrome'],
+        // A fake microphone (a repeating tone) for the spoken-answer test.
+        launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
+        permissions: ['microphone'],
+      },
+    },
     { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /landing\.spec\.js/ },
   ],
 });

@@ -177,7 +177,6 @@ jobs:
               "UseStubAi=true" \
               "DatabaseUrl=$DATABASE_URL" \
               "GeminiApiKey=unused" \
-              "GroqApiKey=unused" \
               "InternalApiKey=$(openssl rand -hex 32)" \
               "SmtpUser=none" \
               "SmtpPass=none" \

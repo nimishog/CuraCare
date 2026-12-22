@@ -35,8 +35,7 @@ flowchart LR
         pg[("PostgreSQL<br/>row-level security<br/>pgvector · HNSW")]
     end
 
-    gemini["Gemini<br/>structuring · triage · embeddings · RAG"]
-    groq["Groq Whisper<br/>speech to text"]
+    gemini["Gemini<br/>speech to text · structuring · triage<br/>embeddings · RAG"]
     gmail["Gmail SMTP<br/>sign-in codes"]
 
     patient --> citizen
@@ -52,7 +51,7 @@ flowchart LR
     wsfn --> pg
     jobs --> pg
     api -- "internal API key" --> ai
-    ai --> gemini & groq
+    ai --> gemini
     api --> gmail
     api -- "schedule escalation" --> sched --> jobs
     api & jobs -- "push events" --> wsapi
@@ -90,6 +89,35 @@ sequenceDiagram
     AI-->>A: answer, citations
     A-->>W: answer + source visits
     W-->>P: answer with "Visit · date" chips
+```
+
+## A patient speaks an answer
+
+Nothing is submitted by the recording itself: the transcript lands in the
+answer box, and the patient sends it like a typed answer, so the red-flag
+screen and intake steps are unchanged. The recording is never stored.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor P as Patient
+    participant W as citizen-web
+    participant A as API Lambda
+    participant AI as AI service
+    participant G as Gemini
+
+    P->>W: Speak your answer (up to 90 s)
+    Note over W: silent recordings stop here<br/>(level never above silence)
+    W->>A: POST /api/citizen/sessions/:id/transcribe<br/>(audio/webm or audio/mp4, max 3 MB)
+    Note over A: own, in-progress check-in;<br/>daily AI allowance
+    A->>AI: recording + check-in language
+    AI->>G: transcribe word for word, in that language
+    G-->>AI: {"speech": true, "text": "..."}
+    AI-->>A: transcript ("" when no speech)
+    A-->>W: text
+    W-->>P: text in the answer box to check
+    P->>W: Next
+    W->>A: POST /answer (as if typed)
 ```
 
 ## An emergency during check-in

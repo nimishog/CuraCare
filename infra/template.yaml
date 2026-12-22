@@ -17,9 +17,6 @@ Parameters:
   GeminiApiKey:
     Type: String
     NoEcho: true
-  GroqApiKey:
-    Type: String
-    NoEcho: true
   InternalApiKey:
     Type: String
     NoEcho: true
@@ -63,7 +60,7 @@ Parameters:
     Default: 'false'
     AllowedValues: ['true', 'false']
     Description: >
-      'true' replaces the Gemini/Groq AI service with a deterministic stub (load-test
+      'true' replaces the Gemini AI service with a deterministic stub (load-test
       stack: no AI cost, measures CuraCare itself). Never for real users.
 
 Conditions:
@@ -96,7 +93,6 @@ Resources:
       Environment:
         Variables:
           GEMINI_API_KEY: !Ref GeminiApiKey
-          GROQ_API_KEY: !Ref GroqApiKey
           INTERNAL_API_KEY: !Ref InternalApiKey
 
   # Load-test stack only: same contract as the AI service, no model calls.

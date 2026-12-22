@@ -3,7 +3,6 @@ import os
 # Must be set before the app (and its settings) are imported. Real env vars
 # take precedence over apps/ai-service/.env in pydantic-settings.
 os.environ["INTERNAL_API_KEY"] = "test-internal-key"
-os.environ.setdefault("GROQ_API_KEY", "test-groq-key")
 os.environ.setdefault("GEMINI_API_KEY", "test-gemini-key")
 
 import pytest
@@ -36,5 +35,4 @@ def test_rx_file():
 @pytest.fixture(autouse=True)
 def mock_settings(monkeypatch):
     # Override settings for tests - use test keys or mock
-    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
