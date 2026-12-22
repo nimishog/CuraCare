@@ -4,9 +4,10 @@ import { api } from '@curacare/sdk';
 import { Badge, Button, formatDateTime } from '@curacare/ui';
 
 /**
- * Every open emergency at the doctor's hospitals, whoever it's assigned to.
- * Any doctor there can respond (the first response resolves it); the patient's
- * name and history become visible to the doctor who responds.
+ * Open emergencies at the doctor's hospitals that are assigned to them, or to
+ * no doctor yet. One assigned to a colleague is theirs alone and isn't listed.
+ * Any doctor there can respond to an unassigned one (the first response takes
+ * it); the patient's name and history become visible to the doctor who responds.
  */
 export default function HospitalEmergencies({ tick, onResponded, onOpen }) {
   const [items, setItems] = useState([]);
@@ -55,7 +56,7 @@ export default function HospitalEmergencies({ tick, onResponded, onOpen }) {
             <div className="flex flex-wrap items-center gap-1.5">
               {e.escalated && <Badge tone="warn">Escalated</Badge>}
               <Badge tone={e.assignedTo?.isMe ? 'brand' : 'neutral'}>
-                {e.assignedTo ? (e.assignedTo.isMe ? 'Assigned to you' : `Assigned to Dr. ${e.assignedTo.fullName ?? 'another doctor'}`) : 'Unassigned'}
+                {e.assignedTo?.isMe ? 'Assigned to you' : 'Unassigned: any doctor here can respond'}
               </Badge>
             </div>
             <div className="flex gap-2">

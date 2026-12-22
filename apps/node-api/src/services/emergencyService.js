@@ -1,13 +1,15 @@
 import env from '../config/env.js';
 import { systemPrisma as prisma } from '../config/prisma.js';
 import { assignmentService } from './assignmentService.js';
-import { emitToDoctor, emitToHospital, emitToSession, emitToRoom } from './realtime.js';
+import { emitToDoctor, emitToHospital, emitToHospitalAdmins, emitToSession, emitToRoom } from './realtime.js';
 import { scheduleEscalation } from './scheduler.js';
 import { badRequest, forbidden, notFound } from '../utils/httpError.js';
 
 /**
  * Records an emergency for a session, marks it ESCALATED and notifies the
- * assigned doctor (assigning one if needed), the hospital and the session room.
+ * assigned doctor (assigning one if needed), the hospital admins and the
+ * session room. Only an emergency no doctor could be assigned to goes to every
+ * doctor at the hospital: an assigned one is that doctor's alone.
  */
 export async function raiseEmergency(sessionId, reason) {
   let session = await prisma.intakeSession.findUnique({
@@ -34,7 +36,7 @@ export async function raiseEmergency(sessionId, reason) {
   };
   await Promise.all([
     emitToDoctor(doctorId, 'emergency_alert', payload),
-    emitToHospital(session.hospitalId, 'emergency_alert', payload),
+    (doctorId ? emitToHospitalAdmins : emitToHospital)(session.hospitalId, 'emergency_alert', payload),
     emitToSession(sessionId, 'emergency_alert', { alertId: alert.id, sessionId }),
     emitToRoom('admin', 'emergency_alert', { alertId: alert.id, hospitalId: session.hospitalId }),
   ]);
@@ -68,9 +70,9 @@ export async function doctorCanAccessSession(doctorProfileId, session) {
 }
 
 /**
- * Acknowledges and resolves an emergency alert. The assigned doctor, or any
- * doctor at the session's hospital (alerts are broadcast hospital-wide), may
- * respond. An unassigned session is taken over by the responding doctor.
+ * Acknowledges and resolves an emergency alert. Only the assigned doctor may
+ * respond, or, while no doctor is assigned, any doctor at the session's
+ * hospital, who then takes the session over.
  */
 export async function acknowledgeAlert({ alertId, doctorProfileId, actionTaken }) {
   const alert = await prisma.emergencyAlert.findUnique({
@@ -79,13 +81,9 @@ export async function acknowledgeAlert({ alertId, doctorProfileId, actionTaken }
   });
   if (!alert || alert.deletedAt) throw notFound('Alert not found');
 
-  let allowed = await doctorCanAccessSession(doctorProfileId, alert.session);
-  if (!allowed && alert.session.hospitalId) {
-    allowed = Boolean(await prisma.hospitalDoctor.findUnique({
-      where: { hospitalId_doctorId: { hospitalId: alert.session.hospitalId, doctorId: doctorProfileId } },
-    }));
+  if (!(await doctorCanAccessSession(doctorProfileId, alert.session))) {
+    throw forbidden(alert.session.doctorId ? 'This emergency is assigned to another doctor' : 'Not authorized to respond to this alert');
   }
-  if (!allowed) throw forbidden('Not authorized to respond to this alert');
 
   const now = new Date();
   const { count } = await prisma.emergencyAlert.updateMany({
@@ -158,7 +156,7 @@ export async function assignEmergencyDoctor({ alertId, hospitalId, doctorProfile
   await Promise.all([
     emitToDoctor(doctor.id, 'emergency_alert', { ...payload, doctorId: doctor.id }),
     previousDoctorId && previousDoctorId !== doctor.id ? emitToDoctor(previousDoctorId, 'emergency_reassigned', payload) : null,
-    emitToHospital(hospitalId, 'emergency_updated', payload),
+    emitToHospitalAdmins(hospitalId, 'emergency_updated', payload),
   ]);
   return { doctor };
 }

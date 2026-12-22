@@ -130,7 +130,7 @@ sequenceDiagram
     participant AI as AI service
     participant DB as Postgres
     participant WS as WebSocket API
-    actor D as Doctors at the hospital
+    actor D as Assigned doctor
     participant S as EventBridge Scheduler
     participant J as Jobs Lambda
 
@@ -140,8 +140,8 @@ sequenceDiagram
     AI-->>A: emergency (screen or AI triage)
     A->>DB: session ESCALATED, create alert
     A->>WS: push emergency_alert
-    WS-->>D: alert to every doctor at the hospital
-    Note over D: also listed under "Open emergencies<br/>at your hospital" on each doctor's queue
+    WS-->>D: alert to the assigned doctor and the hospital admins
+    Note over D: listed under "Open emergencies<br/>at your hospital" on their queue.<br/>Colleagues don't see it; only an emergency<br/>with no doctor assigned goes to every doctor there
     A->>S: schedule check in 10 min (one-off)
     alt a doctor acknowledges in time
         D->>WS: ack_emergency
@@ -204,7 +204,7 @@ sequenceDiagram
 | Role (`app.role`) | Scope | Patient tables |
 |---|---|---|
 | `patient` | Own rows (`app.patient_id`) | Read/write own profile, sessions, records |
-| `doctor` | Their patients (`app.doctor_id`) | Profiles and full history of patients in `DoctorPatient` (check-in assigned to them, visit they recorded, verified walk-in, emergency they responded to). Check-ins waiting in their hospital/department queue and emergencies at their hospital are visible, but not the patient's profile or history until they take the case. New visits only as themselves, for their patients. They cannot add `DoctorPatient` rows directly: only triggers and the `system` context do |
+| `doctor` | Their patients (`app.doctor_id`) | Profiles and full history of patients in `DoctorPatient` (check-in assigned to them, visit they recorded, verified walk-in, emergency they responded to). Check-ins waiting unassigned in their hospital/department queue (including an emergency no doctor is assigned to) are visible, but not an emergency assigned to a colleague, but not the patient's profile or history until they take the case. New visits only as themselves, for their patients. They cannot add `DoctorPatient` rows directly: only triggers and the `system` context do |
 | `hospital_admin` | One hospital (`app.hospital_id`) | **Read-only** sessions, alerts and visits of that hospital; no patient profiles. Assigning/closing emergencies goes through API actions that verify ownership via this view, then write in the `system` context |
 | `admin` | Platform | Read-only; the UI shows aggregates only. Facility changes, doctor approvals and admin access (approving platform and hospital admin requests, revoking admins) go through API actions that write in the `system` context, and accounts with `User.readOnly` (the public demo admin) are refused those. `AdminAccessRequest` is visible only to `system` |
 | `system` | Internal jobs (auth, assignment, escalation, OTP) | Full |

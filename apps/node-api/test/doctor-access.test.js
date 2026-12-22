@@ -134,19 +134,25 @@ describe('API: a doctor sees only their own patients', () => {
     assert.equal(link.reason, 'walk_in');
   });
 
-  test('a doctor who responds to an emergency at their hospital can see the patient', async () => {
+  test("an emergency assigned to a colleague stays theirs; once it's moved to a doctor, that doctor can respond and see the patient", async () => {
     const { patient, session, profileId, assigned } = await checkIn(home, 'Emergency Person');
     const colleague = assigned === docA ? docB : docA;
     await t.api(`/api/citizen/sessions/${session.id}/answer`, { method: 'POST', token: patient.token, body: { answer: 'severe chest pain', questionNumber: 1 } });
     const alert = await sys().emergencyAlert.findFirst({ where: { sessionId: session.id } });
 
-    const seen = await t.api(`/api/provider/patients/${profileId}`, { token: colleague.token });
-    assert.equal(seen.data.access, 'queue', 'emergencies at their hospital are visible, the history is not');
+    assert.equal((await t.api(`/api/provider/patients/${profileId}`, { token: colleague.token })).status, 404, "not the colleague's emergency");
     assert.equal((await t.api(`/api/provider/patients/${profileId}`, { token: docOut.token })).status, 404, 'not at another hospital');
+    const refused = await t.api(`/api/provider/alerts/${alert.id}/acknowledge`, { method: 'POST', token: colleague.token, body: { actionTaken: 'Seen in ER' } });
+    assert.equal(refused.status, 403);
+
+    // Unanswered, it escalates to the colleague: now their patient, and theirs to respond to.
+    const { escalateAlert } = await import('../src/services/escalationService.js');
+    assert.equal(await escalateAlert(alert.id), true);
+    assert.equal((await t.api(`/api/provider/patients/${profileId}`, { token: colleague.token })).data.access, 'full');
 
     const ack = await t.api(`/api/provider/alerts/${alert.id}/acknowledge`, { method: 'POST', token: colleague.token, body: { actionTaken: 'Seen in ER' } });
     assert.equal(ack.status, 200);
-    assert.equal((await t.api(`/api/provider/patients/${profileId}`, { token: colleague.token })).data.access, 'full');
+    assert.equal((await t.api(`/api/provider/alerts/${alert.id}/acknowledge`, { method: 'POST', token: assigned.token, body: { actionTaken: 'late' } })).status, 403, 'no longer theirs');
   });
 });
 

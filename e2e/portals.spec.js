@@ -75,13 +75,19 @@ test.describe('provider portal', () => {
     await expect(page.getByText('AI intake summary')).toBeVisible();
   });
 
-  test("another doctor at the hospital also sees the emergency, and who it's assigned to", async ({ page }) => {
+  test('the assigned doctor sees their emergency in the hospital panel', async ({ page }) => {
+    await signInWithPassword(page, `${URLS.provider}/login`, DEMO.doctor);
+    const panel = page.getByRole('region', { name: /Open emergencies at your hospital/ });
+    await expect(panel.getByText('Assigned to you').first()).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Respond' }).first()).toBeEnabled();
+  });
+
+  test("another doctor at the hospital doesn't see an emergency assigned to a colleague", async ({ page }) => {
     // The demo emergency belongs to the demo doctor; the gastroenterologist works at the same hospital.
     await signInWithPassword(page, `${URLS.provider}/login`, { email: 'demo.gastro@example.com', password: DEMO.doctor.password });
-    const panel = page.getByRole('region', { name: /Open emergencies at your hospital/ });
-    await expect(panel).toBeVisible();
-    await expect(panel.getByText(/Assigned to Dr\. Ananya Rao/).first()).toBeVisible();
-    await expect(panel.getByRole('button', { name: 'Respond' }).first()).toBeEnabled();
+    await expect(page.getByRole('heading', { name: 'Review queue' })).toBeVisible();
+    await expect(page.getByText('Live alerts on')).toBeVisible();
+    await expect(page.getByText(/chest pain, shortness of breath/)).toHaveCount(0);
   });
 
   test('doctor can search a patient and open their history', async ({ page }) => {

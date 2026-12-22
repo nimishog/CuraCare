@@ -34,7 +34,7 @@ async function roomsFor(user) {
   }
   if (user.role === 'PATIENT') return [`patient:${user.patientProfileId}`];
   if (user.role === 'ADMIN') return ['admin'];
-  if (user.role === 'HOSPITAL_ADMIN') return [`hospital:${user.hospitalId}`];
+  if (user.role === 'HOSPITAL_ADMIN') return [`hospital-admins:${user.hospitalId}`];
   return [];
 }
 

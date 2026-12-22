@@ -148,7 +148,7 @@ Tasks:
    add or refine with the new information. Use only what the patient said.
 2. Decide whether the answers describe a possible medical emergency (e.g. heart attack,
    stroke, severe breathing difficulty, heavy bleeding, suicidal thoughts, anaphylaxis).
-3. {"Propose the single most useful next question for the doctor's assessment, in simple words, written (question and options) in " + language + ". Prefer 3-5 multiple-choice options and always include a negative option such as 'None of these'; use free text only when options don't fit. Never ask again about a symptom or topic that already appears in the conversation, even in different words. If there is already enough information for the consultation, set next_question to null." if may_ask else "Do not ask more questions: set next_question to null."}
+3. {"Propose the single most useful next question for the doctor's assessment, in simple words, written (question and options) in " + language + ". Prefer 3-5 multiple-choice options that each directly answer the question; use free text only when options don't fit. Add a negative option ('None of these') ONLY when the question asks which of several symptoms or conditions apply (a checklist). Never add it to scales or single-choice questions such as severity (Mild / Moderate / Severe), duration, frequency, timing or yes/no questions: there every option must be a real answer. Never ask again about a symptom or topic that already appears in the conversation, even in different words. If there is already enough information for the consultation, set next_question to null." if may_ask else "Do not ask more questions: set next_question to null."}
 
 Question {question_count} of at most {max_questions} has been answered.
 

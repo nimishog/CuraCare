@@ -1,6 +1,6 @@
 import { systemPrisma as prisma } from '../config/prisma.js';
 import { assignmentService } from './assignmentService.js';
-import { emitToDoctor, emitToHospital } from './realtime.js';
+import { emitToDoctor, emitToHospital, emitToHospitalAdmins } from './realtime.js';
 import env from '../config/env.js';
 
 const ESCALATION_TIMEOUT_MS = env.emergency.escalationTimeoutMinutes * 60_000;
@@ -42,7 +42,8 @@ export async function escalateAlert(alertId) {
   await Promise.all([
     emitToDoctor(newDoctorId, 'emergency_escalated', payload),
     emitToDoctor(originalDoctorId, 'emergency_reassigned', payload),
-    emitToHospital(alert.session.hospitalId, 'emergency_escalated', payload),
+    // Moved to one doctor: only the admins are told; nobody free: every doctor is.
+    (newDoctorId ? emitToHospitalAdmins : emitToHospital)(alert.session.hospitalId, 'emergency_escalated', payload),
   ]);
 
   console.log(`[Escalation] Alert ${alertId}: ${originalDoctorId ?? 'unassigned'} -> ${newDoctorId ?? 'hospital broadcast'}`);

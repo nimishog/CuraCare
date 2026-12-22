@@ -383,7 +383,13 @@ export const askAboutPatient = handle(async (req, res) => {
  */
 export const listHospitalEmergencies = handle(async (req, res) => {
   const alerts = await req.db.emergencyAlert.findMany({
-    where: { resolved: false, deletedAt: null, session: { hospitalId: { not: null }, deletedAt: null } },
+    // Open emergencies assigned to this doctor, or to nobody yet: one assigned to
+    // a colleague is theirs alone (row-level security enforces the same).
+    where: {
+      resolved: false,
+      deletedAt: null,
+      session: { hospitalId: { not: null }, deletedAt: null, OR: [{ doctorId: req.user.doctorProfileId }, { doctorId: null }] },
+    },
     orderBy: { createdAt: 'asc' },
     take: 50,
     select: {

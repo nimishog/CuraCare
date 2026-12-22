@@ -44,7 +44,7 @@ function intake(req) {
   const next = hit || n >= MAX_QUESTIONS ? null : {
     question: `Stub follow-up ${n + 1}: how severe is it?`,
     question_type: 'multiple_choice',
-    options: ['Mild', 'Moderate', 'Severe', 'None of these'],
+    options: ['Mild', 'Moderate', 'Severe'],
   };
   return {
     session_id: req.session_id,

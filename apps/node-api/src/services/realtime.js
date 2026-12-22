@@ -8,8 +8,8 @@ import { logSafe } from '../utils/logSafe.js';
 // so any process can emit: on AWS, messages are pushed through the API
 // Gateway WebSocket management API; locally, through the dev server's sockets.
 //
-// Rooms: doctor:<doctorProfileId>, hospital:<hospitalId>, patient:<patientProfileId>,
-//        session:<sessionId>, admin
+// Rooms: doctor:<doctorProfileId>, hospital:<hospitalId> (its doctors),
+//        hospital-admins:<hospitalId>, patient:<patientProfileId>, session:<sessionId>, admin
 
 let localSender = null;
 let apiGwClient = null;
@@ -63,5 +63,9 @@ export async function emitToRoom(room, event, data) {
 
 export const emitToSession = (id, event, data) => id && emitToRoom(`session:${id}`, event, data);
 export const emitToDoctor = (id, event, data) => id && emitToRoom(`doctor:${id}`, event, data);
-export const emitToHospital = (id, event, data) => id && emitToRoom(`hospital:${id}`, event, data);
+/** Everyone at a hospital: its doctors and its admins. */
+export const emitToHospital = (id, event, data) =>
+  id && Promise.all([emitToRoom(`hospital:${id}`, event, data), emitToRoom(`hospital-admins:${id}`, event, data)]);
+/** Only the hospital's admins (e.g. an emergency already assigned to one doctor). */
+export const emitToHospitalAdmins = (id, event, data) => id && emitToRoom(`hospital-admins:${id}`, event, data);
 export const emitToPatient = (id, event, data) => id && emitToRoom(`patient:${id}`, event, data);

@@ -54,14 +54,14 @@ describe('intake questionnaire', () => {
   test('the AI follow-up loop runs until the intake is complete', async () => {
     let q = 1;
     let result;
-    const answers = ['Burning stomach pain for 3 days, worse after meals', 'Mild', 'None of these', 'Mild'];
+    const answers = ['Burning stomach pain for 3 days, worse after meals', 'Mild', 'Moderate', 'Mild'];
     for (const answer of answers) {
       const r = await t.api(`/api/citizen/sessions/${session.id}/answer`, { method: 'POST', token: patient.token, body: { answer, questionNumber: q } });
       assert.equal(r.status, 200, JSON.stringify(r.json));
       result = r.data;
       if (result.isComplete) break;
       q = result.nextQuestion.questionNumber;
-      assert.equal(result.nextQuestion.options.length, 4);
+      assert.deepEqual(result.nextQuestion.options, ['Mild', 'Moderate', 'Severe'], 'a severity scale has no "None of these"');
     }
     assert.equal(result.isComplete, true);
     assert.equal(result.emergency, false);
@@ -171,12 +171,11 @@ describe('emergencies', () => {
     const r = await t.api(`/api/citizen/sessions/${session.id}/answer`, { method: 'POST', token: p.token, body: { answer: 'I have chest pain and shortness of breath', questionNumber: 1 } });
     assert.equal(r.data.emergency, true);
 
-    // both doctors at the hospital hear about it
-    for (const sock of sockets) {
-      const ev = await eventually(() => sock.events.find((e) => e.event === 'emergency_alert' && e.data.sessionId === session.id));
-      assert.ok(ev);
-      alertId = ev.data.alertId;
-    }
+    // the assigned doctor hears about it; their colleague doesn't (it's not theirs)
+    const ev = await eventually(() => sockets[0].events.find((e) => e.event === 'emergency_alert' && e.data.sessionId === session.id));
+    assert.ok(ev);
+    alertId = ev.data.alertId;
+    assert.ok(!sockets[1].events.some((e) => e.event === 'emergency_alert' && e.data.sessionId === session.id));
     sockets.forEach((x) => x.close());
     const st = await t.api(`/api/citizen/sessions/${session.id}/status`, { token: p.token });
     assert.equal(st.data.session.status, 'ESCALATED');
