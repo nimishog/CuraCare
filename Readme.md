@@ -114,6 +114,7 @@ flow) and the monorepo layout are in [docs/architecture.md](docs/architecture.md
 | Emergency screen | Every answer is screened before any LLM call (`apps/ai-service/app/services/clinical_engine.py`). Each red flag has several phrasings ("chest pain", "pain in my chest", "can't breathe", "passed out"). A mention negated in its own clause ("no chest pain", "denies shortness of breath, fainting or seizures") is ignored, while "not sure if it's chest pain" and "can't stop vomiting blood" still count. When unsure it flags, so a human sees the case; the Gemini turn can also raise an emergency the screen misses. |
 | Escalation | When an emergency is raised, a one-off EventBridge Scheduler event fires after 10 minutes. Nothing runs while there are no emergencies, so Neon can scale to zero. |
 | OTP | Hashed codes in Postgres with per-email and per-IP limits, resend cooldown and attempt lockout. Sent through Gmail SMTP. |
+| AI models | `gemini-3.6-flash` for intake, triage and vision, `gemini-3.5-flash-lite` for translation, record Q&A and as the fallback, `gemini-embedding-001` for embeddings, Groq `whisper-large-v3` for speech (`apps/ai-service/app/core/config.py`, each overridable by env). Use stable model names: the SDK calls Gemini's `v1` API, where `-latest` aliases such as `gemini-flash-lite-latest` don't exist. |
 
 ### Cost: scales to zero
 
@@ -209,7 +210,7 @@ Demo accounts (`npm run seed:demo`):
 
 1. Turn on 2-Step Verification for the Gmail account.
 2. Create an **App Password** at https://myaccount.google.com/apppasswords.
-3. Set `SMTP_USER` (the Gmail address) and `SMTP_PASS` (the 16-character app password) in `apps/node-api/.env`.
+3. Set `SMTP_USER` (the Gmail address) and `SMTP_PASS` (the 16-character app password, without the spaces Google shows) in `apps/node-api/.env`.
 4. Check it with `npm run test-email -- you@example.com` (in `apps/node-api`).
 
 Without these settings, development codes are printed in the API log, and the
@@ -340,16 +341,21 @@ Lambda runtimes (Node 22, Python 3.13), so it skips their major upgrades.
 | OWASP ZAP baseline scan of the API (CI) and of the nginx portal image (Security) | CI, Security | no (report) |
 | CodeQL static analysis, JavaScript and Python (`security-extended`) | CodeQL | findings in Security → Code scanning |
 | Secrets anywhere in git history (gitleaks; reviewed old findings in `.gitleaksignore`) | Security | yes |
-| Fixable HIGH/CRITICAL dependency vulnerabilities (Trivy; accepted risks in `.trivyignore`) | Security | yes |
+| Fixable HIGH/CRITICAL dependency vulnerabilities (Trivy; accepted risks in `.trivyignore`, fixes forced past a pinned version with `overrides` in the root `package.json`, e.g. `mysql2` under Prisma) | Security | yes |
 | npm audit, pip-audit, Trivy scans of the three container images | Security | no (report) |
 
 The Security and CodeQL workflows also run weekly, so new advisories are caught for unchanged code.
 
-**Deploy** (`.github/workflows/deploy.yml`) runs after CI passes on `main` (or
-manually):
+**Deploy** (`.github/workflows/deploy.yml`) starts when the **CI** workflow
+finishes successfully on `main`; a failed CI never deploys. It doesn't wait for the
+Security and CodeQL workflows, which run alongside CI and report separately. A
+manual run (Actions → Deploy → Run workflow) deploys without waiting for CI.
 
 1. Neon migrations.
 2. `sam deploy` using AWS OIDC: short-lived credentials, no AWS keys in GitHub.
+   It first checks the secrets: an empty one, or one containing whitespace
+   (which `sam deploy` would cut off), stops the deploy with a clear error.
+   Spaces in the Gmail App Password are removed, since Google shows it in groups of four.
 3. The four portals on Vercel, built with the new API and WebSocket URLs.
 4. A smoke test.
 
@@ -366,7 +372,7 @@ One-time setup:
 |---|---|
 | `DATABASE_URL` (Neon pooled, as `curacare_app`), `DATABASE_MIGRATION_URL` (Neon direct, owner), `APP_DB_PASSWORD` | `AWS_DEPLOY_ROLE_ARN` (output of step 1), `AWS_REGION`, `STACK_NAME` |
 | `GEMINI_API_KEY`, `GROQ_API_KEY`, `INTERNAL_API_KEY` (random, `openssl rand -hex 32`) | `FRONTEND_URLS` (the 4 portal URLs, comma-separated), `CITIZEN_URL`, `PROVIDER_URL`, `ADMIN_URL`, `HOSPITAL_URL` |
-| `SMTP_USER`, `SMTP_PASS` (Gmail App Password) | |
+| `SMTP_USER`, `SMTP_PASS` (Gmail App Password; set it with the `gh secret set` prompt or the GitHub website, since `gh` run without a terminal saves an empty value) | |
 | `VERCEL_TOKEN` | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_CITIZEN`, `VERCEL_PROJECT_ID_PROVIDER`, `VERCEL_PROJECT_ID_ADMIN`, `VERCEL_PROJECT_ID_HOSPITAL` |
 | | Optional: `API_RATE_LIMIT_PER_MINUTE` (default 300; raise only during a load test) |
 
