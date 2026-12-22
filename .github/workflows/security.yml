@@ -83,13 +83,13 @@ jobs:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
       - name: Build API image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with: { context: ., file: apps/node-api/Dockerfile, load: true, tags: 'curacare-api:scan', cache-from: type=gha, cache-to: 'type=gha,mode=max' }
       - name: Build AI service image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with: { context: apps/ai-service, load: true, tags: 'curacare-ai:scan', cache-from: type=gha, cache-to: 'type=gha,mode=max' }
       - name: Build portal image (nginx)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with: { context: ., file: docker/web.Dockerfile, build-args: APP=citizen-web, load: true, tags: 'curacare-web:scan', cache-from: type=gha, cache-to: 'type=gha,mode=max' }
       - name: Trivy image scans (report)
         run: |
