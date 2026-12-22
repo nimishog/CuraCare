@@ -90,6 +90,15 @@ jobs:
           # Optional: raise temporarily for a load test (loadtest/README.md)
           API_RATE_LIMIT: ${{ vars.API_RATE_LIMIT_PER_MINUTE || '300' }}
         run: |
+          # Gmail shows App Passwords in groups of four ("abcd efgh ijkl mnop"); the
+          # spaces are not part of the password, and sam deploy would cut the value
+          # at the first one.
+          SMTP_PASS="${SMTP_PASS//[[:space:]]/}"
+          for name in DATABASE_URL GEMINI_API_KEY GROQ_API_KEY INTERNAL_API_KEY SMTP_USER SMTP_PASS; do
+            value="${!name}"
+            if [ -z "$value" ]; then echo "::error::Secret $name is empty"; exit 1; fi
+            case "$value" in *[[:space:]]*) echo "::error::Secret $name contains whitespace, which sam deploy would cut off"; exit 1;; esac
+          done
           sam deploy \
             --template-file infra/template.yaml \
             --stack-name "$STACK_NAME" \
