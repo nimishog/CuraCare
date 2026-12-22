@@ -13,7 +13,7 @@ test.describe('landing page', () => {
     await expect(page.getByText('Emergencies never wait')).toBeVisible();
   });
 
-  test('links to all four portals', async ({ page }) => {
+  test('links to all four portals, opening the other three in a new tab', async ({ page }) => {
     await page.goto(URLS.citizen);
     const portals = page.locator('#portals');
     await portals.scrollIntoViewIfNeeded();
@@ -22,9 +22,15 @@ test.describe('landing page', () => {
       ['Open the hospital panel', URLS.hospital],
       ['Open the admin portal', URLS.admin],
     ]) {
-      await expect(portals.getByRole('link', { name: new RegExp(name) })).toHaveAttribute('href', url);
+      const link = portals.getByRole('link', { name: new RegExp(name) });
+      await expect(link).toHaveAttribute('href', url);
+      // Other portals open in a new tab, which can't reach back into this one.
+      await expect(link).toHaveAttribute('target', '_blank');
+      await expect(link).toHaveAttribute('rel', /noopener/);
     }
     await expect(portals.getByRole('link', { name: /Start a check-in/ })).toHaveAttribute('href', '/login');
+    // The patient portal is this site: it opens in the same tab.
+    await expect(portals.getByRole('link', { name: /Start a check-in/ })).not.toHaveAttribute('target', '_blank');
   });
 
   test('is dark by default and remembers the light theme', async ({ page }) => {

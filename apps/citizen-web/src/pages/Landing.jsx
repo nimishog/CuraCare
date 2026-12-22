@@ -12,6 +12,11 @@ const PROVIDER_URL = import.meta.env.VITE_PROVIDER_URL || 'http://localhost:5181
 const HOSPITAL_URL = import.meta.env.VITE_HOSPITAL_URL || 'http://localhost:5183';
 const ADMIN_URL = import.meta.env.VITE_ADMIN_URL || 'http://localhost:5182';
 
+// Links to the other portals open in a new tab, so this page stays open.
+// noopener: the new tab can't reach back into this one (window.opener).
+const NEW_TAB = { target: '_blank', rel: 'noopener noreferrer' };
+const NewTabNote = () => <span className="sr-only"> (opens in a new tab)</span>;
+
 // The four portals, for the "one platform" section. The patient portal is this site.
 const PORTALS = [
   { title: 'Patients', icon: UserRound, text: 'Check in from your phone, see your history, ask about your records.', to: '/login', action: 'Start a check-in' },
@@ -191,9 +196,9 @@ export default function Landing({ signedIn }) {
           <nav className="hidden gap-6 text-sm text-muted md:flex">
             <a href="#features" className="hover:text-fg">Features</a>
             <a href="#how" className="hover:text-fg">How it works</a>
-            <a href={PROVIDER_URL} className="hover:text-fg">For doctors</a>
-            <a href={HOSPITAL_URL} className="hover:text-fg">For hospitals</a>
-            <a href={ADMIN_URL} className="hover:text-fg">For administrators</a>
+            <a href={PROVIDER_URL} {...NEW_TAB} className="hover:text-fg">For doctors<NewTabNote /></a>
+            <a href={HOSPITAL_URL} {...NEW_TAB} className="hover:text-fg">For hospitals<NewTabNote /></a>
+            <a href={ADMIN_URL} {...NEW_TAB} className="hover:text-fg">For administrators<NewTabNote /></a>
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <ThemeToggle />
@@ -228,8 +233,8 @@ export default function Landing({ signedIn }) {
                 Start your check-in <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
               </Button>
             </Link>
-            <a href={PROVIDER_URL}>
-              <Button size="lg" variant="secondary" icon={Stethoscope} className="w-full sm:w-auto">I'm a doctor</Button>
+            <a href={PROVIDER_URL} {...NEW_TAB}>
+              <Button size="lg" variant="secondary" icon={Stethoscope} className="w-full sm:w-auto">I'm a doctor<NewTabNote /></Button>
             </a>
           </motion.div>
           <motion.div variants={reveal} initial="hidden" animate="show" custom={4} className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
@@ -354,7 +359,7 @@ export default function Landing({ signedIn }) {
               <motion.div key={portal.title} variants={reveal} initial="hidden" whileInView="show" viewport={{ once: true, margin: '-60px' }} custom={i} whileHover={{ y: -6 }}>
                 {portal.to
                   ? <Link to={cta} className={className}>{body}</Link>
-                  : <a href={portal.href} className={className}>{body}</a>}
+                  : <a href={portal.href} {...NEW_TAB} className={className}>{body}<NewTabNote /></a>}
               </motion.div>
             );
           })}
