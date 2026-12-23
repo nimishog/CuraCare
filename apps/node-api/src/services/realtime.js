@@ -66,6 +66,4 @@ export const emitToDoctor = (id, event, data) => id && emitToRoom(`doctor:${id}`
 /** Everyone at a hospital: its doctors and its admins. */
 export const emitToHospital = (id, event, data) =>
   id && Promise.all([emitToRoom(`hospital:${id}`, event, data), emitToRoom(`hospital-admins:${id}`, event, data)]);
-/** Only the hospital's admins (e.g. an emergency already assigned to one doctor). */
-export const emitToHospitalAdmins = (id, event, data) => id && emitToRoom(`hospital-admins:${id}`, event, data);
 export const emitToPatient = (id, event, data) => id && emitToRoom(`patient:${id}`, event, data);

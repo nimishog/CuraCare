@@ -20,7 +20,14 @@ export default function Portal({ user }) {
     if (event === 'connected') return setLive(true);
     if (event === 'disconnected') return setLive(false);
     if (event === 'emergency_alert' || event === 'emergency_escalated') {
-      setBanner({ tone: 'danger', text: `${event === 'emergency_escalated' ? 'Escalated emergency' : 'Emergency'}: ${data.flaggedReason}`, sessionId: data.sessionId });
+      // An unassigned emergency's check-in isn't the doctor's to open yet: "Open"
+      // takes them to the queue, where they can respond to it.
+      setBanner({
+        tone: 'danger',
+        text: `${event === 'emergency_escalated' ? 'Unanswered emergency' : 'Emergency'} at your hospital: ${data.flaggedReason}`,
+        sessionId: data.doctorId ? data.sessionId : null,
+        toQueue: true,
+      });
     } else if (event === 'session_ready') {
       setBanner({ tone: 'info', text: 'A new patient finished check-in and is ready for review.', sessionId: data.sessionId });
     }
@@ -35,8 +42,8 @@ export default function Portal({ user }) {
           <div className={`flex items-center gap-3 px-6 py-3 text-sm font-medium ${banner.tone === 'danger' ? 'bg-danger text-white' : 'bg-brand text-on-brand'}`}>
             <BellRing className="size-4 shrink-0" />
             <span className="flex-1">{banner.text}</span>
-            {banner.sessionId && (
-              <Button size="sm" variant="secondary" onClick={() => { setFocusSession(banner.sessionId); navigate('/'); setBanner(null); }}>Open</Button>
+            {(banner.sessionId || banner.toQueue) && (
+              <Button size="sm" variant="secondary" onClick={() => { if (banner.sessionId) setFocusSession(banner.sessionId); navigate('/'); setBanner(null); }}>Open</Button>
             )}
             <button className="cursor-pointer" onClick={() => setBanner(null)} aria-label="Dismiss"><X className="size-4" /></button>
           </div>

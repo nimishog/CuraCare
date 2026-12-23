@@ -171,22 +171,26 @@ describe('emergencies', () => {
     const r = await t.api(`/api/citizen/sessions/${session.id}/answer`, { method: 'POST', token: p.token, body: { answer: 'I have chest pain and shortness of breath', questionNumber: 1 } });
     assert.equal(r.data.emergency, true);
 
-    // the assigned doctor hears about it; their colleague doesn't (it's not theirs)
-    const ev = await eventually(() => sockets[0].events.find((e) => e.event === 'emergency_alert' && e.data.sessionId === session.id));
-    assert.ok(ev);
-    alertId = ev.data.alertId;
-    assert.ok(!sockets[1].events.some((e) => e.event === 'emergency_alert' && e.data.sessionId === session.id));
+    // nobody is assigned automatically: every doctor at the hospital hears about it
+    for (const sock of sockets) {
+      const ev = await eventually(() => sock.events.find((e) => e.event === 'emergency_alert' && e.data.sessionId === session.id));
+      assert.equal(ev.data.doctorId, null);
+      alertId = ev.data.alertId;
+    }
     sockets.forEach((x) => x.close());
     const st = await t.api(`/api/citizen/sessions/${session.id}/status`, { token: p.token });
     assert.equal(st.data.session.status, 'ESCALATED');
   });
 
-  test('unacknowledged alerts escalate to another doctor, once', async () => {
+  test('an unanswered alert is escalated once, to everyone again, without picking a doctor', async () => {
     const { escalateAlert } = await import('../src/services/escalationService.js');
     assert.equal(await escalateAlert(alertId), true);
     assert.equal(await escalateAlert(alertId), false, 'idempotent');
+    const alert = await t.prisma.systemPrisma.emergencyAlert.findUnique({ where: { id: alertId } });
+    assert.ok(alert.escalatedAt);
+    assert.equal(alert.doctorId, null);
     const s = await t.prisma.systemPrisma.intakeSession.findUnique({ where: { id: session.id } });
-    assert.notEqual(s.doctorId, assigned.profile.id);
+    assert.equal(s.doctorId, assigned.profile.id, 'the check-in keeps its doctor');
   });
 
   test('a doctor acknowledges the alert over the WebSocket; repeats are rejected', async () => {

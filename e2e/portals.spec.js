@@ -75,20 +75,16 @@ test.describe('provider portal', () => {
     await expect(page.getByText('AI intake summary')).toBeVisible();
   });
 
-  test('the assigned doctor sees their emergency in the hospital panel', async ({ page }) => {
-    await signInWithPassword(page, `${URLS.provider}/login`, DEMO.doctor);
-    const panel = page.getByRole('region', { name: /Open emergencies at your hospital/ });
-    await expect(panel.getByText('Assigned to you').first()).toBeVisible();
-    await expect(panel.getByRole('button', { name: 'Respond' }).first()).toBeEnabled();
-  });
-
-  test("another doctor at the hospital doesn't see an emergency assigned to a colleague", async ({ page }) => {
-    // The demo emergency belongs to the demo doctor; the gastroenterologist works at the same hospital.
-    await signInWithPassword(page, `${URLS.provider}/login`, { email: 'demo.gastro@example.com', password: DEMO.doctor.password });
-    await expect(page.getByRole('heading', { name: 'Review queue' })).toBeVisible();
-    await expect(page.getByText('Live alerts on')).toBeVisible();
-    await expect(page.getByText(/chest pain, shortness of breath/)).toHaveCount(0);
-  });
+  // The demo emergency is open and nobody has taken it yet, so every doctor at the hospital sees it.
+  for (const [who, account] of [['the demo doctor', DEMO.doctor], ['a colleague at the same hospital', { email: 'demo.gastro@example.com', password: DEMO.doctor.password }]]) {
+    test(`an unassigned emergency is shown to ${who}, who can respond`, async ({ page }) => {
+      await signInWithPassword(page, `${URLS.provider}/login`, account);
+      const panel = page.getByRole('region', { name: /Open emergencies at your hospital/ });
+      await expect(panel.getByText(/chest pain, shortness of breath/).first()).toBeVisible();
+      await expect(panel.getByText('Unassigned: any doctor here can respond').first()).toBeVisible();
+      await expect(panel.getByRole('button', { name: 'Respond' }).first()).toBeEnabled();
+    });
+  }
 
   test('doctor can search a patient and open their history', async ({ page }) => {
     await signInWithPassword(page, `${URLS.provider}/login`, DEMO.doctor);

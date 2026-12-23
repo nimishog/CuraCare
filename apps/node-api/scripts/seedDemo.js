@@ -82,21 +82,22 @@ async function seedDemoQueue({ patients, doctors, hospital, dept, only }) {
       },
     });
     if (q.alert) {
-      await prisma.emergencyAlert.create({ data: { sessionId: s.id, doctorId: doctors.gm.id, flaggedReason: q.alert, createdAt: daysAgo(q.d, q.h) } });
+      await prisma.emergencyAlert.create({ data: { sessionId: s.id, flaggedReason: q.alert, createdAt: daysAgo(q.d, q.h) } }); // unassigned: every doctor there sees it
     }
   }
 
 }
 
 // The demo emergency escalates 10 minutes after it is raised (by design), so
-// every run puts it back: open, raised just now, with Dr. Rao.
+// every run puts it back: open, raised just now, not yet taken by any doctor
+// (the check-in itself stays with Dr. Rao).
 async function refreshDemoEmergency(patient, doctor) {
   const session = await prisma.intakeSession.findFirst({ where: { patientId: patient.id, status: { in: ['ESCALATED', 'VERIFIED'] }, alerts: { some: {} } } });
   if (!session) return;
   await prisma.intakeSession.update({ where: { id: session.id }, data: { doctorId: doctor.id, status: 'ESCALATED', updatedAt: new Date() } });
   await prisma.emergencyAlert.updateMany({
     where: { sessionId: session.id },
-    data: { doctorId: doctor.id, resolved: false, resolvedAt: null, resolvedBy: null, actionTaken: null, acknowledgedAt: null, escalatedAt: null, createdAt: new Date() },
+    data: { doctorId: null, resolved: false, resolvedAt: null, resolvedBy: null, actionTaken: null, acknowledgedAt: null, escalatedAt: null, createdAt: new Date() },
   });
 }
 

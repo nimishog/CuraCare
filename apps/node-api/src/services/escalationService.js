@@ -1,52 +1,44 @@
 import { systemPrisma as prisma } from '../config/prisma.js';
-import { assignmentService } from './assignmentService.js';
-import { emitToDoctor, emitToHospital, emitToHospitalAdmins } from './realtime.js';
+import { emitToDoctor, emitToHospital } from './realtime.js';
 import env from '../config/env.js';
 
 const ESCALATION_TIMEOUT_MS = env.emergency.escalationTimeoutMinutes * 60_000;
 
 /**
- * Escalates one emergency alert if nobody acknowledged it: the session moves
- * to the least-loaded other doctor at the hospital and the hospital is
- * notified. Idempotent: an alert is escalated at most once.
+ * Escalates one emergency alert that nobody has taken in time (no doctor
+ * responded and the hospital admin assigned no one): every doctor at the
+ * hospital and its admins are alerted again. Idempotent: at most once.
  */
 export async function escalateAlert(alertId) {
   const alert = await prisma.emergencyAlert.findUnique({
     where: { id: alertId },
     include: { session: { select: { id: true, doctorId: true, hospitalId: true } } },
   });
-  if (!alert || alert.resolved || alert.escalatedAt || alert.deletedAt) return false;
+  // Already someone's (a doctor responded or the hospital admin assigned it): nothing to do.
+  if (!alert || alert.resolved || alert.escalatedAt || alert.deletedAt || alert.doctorId) return false;
 
   // Claim the escalation first so concurrent runs can't both escalate.
   const { count } = await prisma.emergencyAlert.updateMany({
-    where: { id: alertId, escalatedAt: null, resolved: false },
+    where: { id: alertId, escalatedAt: null, resolved: false, doctorId: null },
     data: { escalatedAt: new Date() },
   });
   if (!count) return false;
 
-  const originalDoctorId = alert.session.doctorId;
-  const newDoctorId = await assignmentService.reassignEmergencySession(alert.sessionId, originalDoctorId);
-  if (newDoctorId) {
-    await prisma.emergencyAlert.update({ where: { id: alertId }, data: { doctorId: newDoctorId } });
-  }
-
+  // Nobody is picked automatically: everyone at the hospital is alerted again,
+  // marked unanswered, until a doctor responds or the hospital admin assigns one.
   const payload = {
     alertId,
     sessionId: alert.sessionId,
-    originalDoctorId,
-    newDoctorId,
+    doctorId: null,
     hospitalId: alert.session.hospitalId,
     flaggedReason: alert.flaggedReason,
     timestamp: new Date().toISOString(),
   };
-  await Promise.all([
-    emitToDoctor(newDoctorId, 'emergency_escalated', payload),
-    emitToDoctor(originalDoctorId, 'emergency_reassigned', payload),
-    // Moved to one doctor: only the admins are told; nobody free: every doctor is.
-    (newDoctorId ? emitToHospitalAdmins : emitToHospital)(alert.session.hospitalId, 'emergency_escalated', payload),
-  ]);
+  await (alert.session.hospitalId
+    ? emitToHospital(alert.session.hospitalId, 'emergency_escalated', payload)
+    : emitToDoctor(alert.session.doctorId, 'emergency_escalated', payload));
 
-  console.log(`[Escalation] Alert ${alertId}: ${originalDoctorId ?? 'unassigned'} -> ${newDoctorId ?? 'hospital broadcast'}`);
+  console.log(`[Escalation] Alert ${alertId}: unanswered, everyone at the hospital alerted again`);
   return true;
 }
 
@@ -56,6 +48,7 @@ export async function sweepStaleAlerts() {
     where: {
       resolved: false,
       escalatedAt: null,
+      doctorId: null,
       deletedAt: null,
       createdAt: { lte: new Date(Date.now() - ESCALATION_TIMEOUT_MS) },
     },

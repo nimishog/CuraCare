@@ -4,10 +4,11 @@ import { api } from '@curacare/sdk';
 import { Badge, Button, formatDateTime } from '@curacare/ui';
 
 /**
- * Open emergencies at the doctor's hospitals that are assigned to them, or to
- * no doctor yet. One assigned to a colleague is theirs alone and isn't listed.
- * Any doctor there can respond to an unassigned one (the first response takes
- * it); the patient's name and history become visible to the doctor who responds.
+ * Open emergencies at the doctor's hospitals that nobody has taken yet, and
+ * those assigned to them. Nobody is assigned automatically: any doctor there
+ * can respond to an unassigned one (the first response takes it), or the
+ * hospital admin assigns one. One assigned to a colleague isn't listed. The
+ * patient's name and history become visible to the doctor who responds.
  */
 export default function HospitalEmergencies({ tick, onResponded, onOpen }) {
   const [items, setItems] = useState([]);
@@ -54,13 +55,13 @@ export default function HospitalEmergencies({ tick, onResponded, onOpen }) {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              {e.escalated && <Badge tone="warn">Escalated</Badge>}
-              <Badge tone={e.assignedTo?.isMe ? 'brand' : 'neutral'}>
-                {e.assignedTo?.isMe ? 'Assigned to you' : 'Unassigned: any doctor here can respond'}
+              {e.escalated && !e.assignedToMe && <Badge tone="warn">Unanswered for 10+ min</Badge>}
+              <Badge tone={e.assignedToMe ? 'brand' : 'neutral'}>
+                {e.assignedToMe ? 'Assigned to you by the hospital' : 'Unassigned: any doctor here can respond'}
               </Badge>
             </div>
             <div className="flex gap-2">
-              {e.assignedTo?.isMe && <Button size="sm" variant="secondary" onClick={() => onOpen?.(e.sessionId)}>Open</Button>}
+              {e.assignedToMe && <Button size="sm" variant="secondary" onClick={() => onOpen?.(e.sessionId)}>Open</Button>}
               <Button size="sm" variant="danger" loading={busyId === e.alertId} onClick={() => respond(e)}>Respond</Button>
             </div>
           </li>

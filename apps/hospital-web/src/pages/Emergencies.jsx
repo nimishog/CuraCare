@@ -35,7 +35,7 @@ function CloseForm({ alert, onDone, onCancel }) {
 function OpenEmergency({ alert, doctors, onChanged, onError }) {
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
-  const assigned = alert.doctor ?? alert.session?.doctor;
+  const assigned = alert.doctor; // nobody until the admin assigns one or a doctor responds
 
   const assign = async (doctorId) => {
     if (!doctorId) return;
@@ -62,11 +62,11 @@ function OpenEmergency({ alert, doctors, onChanged, onError }) {
             </p>
           </div>
         </div>
-        {alert.escalatedAt ? <Badge tone="warn">Reassigned</Badge> : <Badge tone="danger">Open</Badge>}
+        {assigned ? <Badge tone="brand">Assigned</Badge> : alert.escalatedAt ? <Badge tone="warn">Unanswered for 10+ min</Badge> : <Badge tone="danger">Open</Badge>}
       </div>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-        <Field label={assigned ? `Assigned to Dr. ${assigned.fullName}` : 'Not assigned to any doctor'}>
+        <Field label={assigned ? `Assigned to Dr. ${assigned.fullName}` : 'Not assigned: every doctor here is alerted until one responds'}>
           <Select value="" disabled={busy} onChange={(e) => assign(e.target.value)} aria-label="Assign a doctor">
             <option value="">{assigned ? 'Reassign to…' : 'Assign a doctor…'}</option>
             {doctors.filter((d) => d.isActive && d.id !== assigned?.id).map((d) => (

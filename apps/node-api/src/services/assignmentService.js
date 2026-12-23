@@ -128,30 +128,6 @@ class AssignmentService {
     const { count } = await prisma.intakeSession.updateMany({ where: { id: sessionId, doctorId: null }, data: { doctorId } });
     return count ? doctorId : session.doctorId;
   }
-
-  /**
-   * Moves an emergency session to another doctor at the same hospital (or in
-   * the same department when the session has no hospital).
-   * Returns the new doctor profile ID or null.
-   */
-  async reassignEmergencySession(sessionId, excludeDoctorId) {
-    const session = await prisma.intakeSession.findUnique({
-      where: { id: sessionId },
-      select: { hospitalId: true, departmentId: true },
-    });
-    if (!session || (!session.hospitalId && !session.departmentId)) return null;
-
-    const candidates = await this.findDoctors({
-      hospitalId: session.hospitalId,
-      departmentId: session.hospitalId ? undefined : session.departmentId,
-      excludeDoctorId,
-    });
-    if (!candidates.length) return null;
-
-    const newDoctorId = candidates[0].id;
-    await prisma.intakeSession.update({ where: { id: sessionId }, data: { doctorId: newDoctorId } });
-    return newDoctorId;
-  }
 }
 
 export const assignmentService = new AssignmentService();

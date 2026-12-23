@@ -91,11 +91,13 @@ describe('patients choosing a doctor', () => {
 
 describe('emergencies at the hospital', () => {
   let alertId;
+  let sessionId;
 
   before(async () => {
     const p = await t.registerPatient({ name: 'Emergency Patient' });
     const s = await start(p.token, { hospitalId: home.hospital.id, departmentId: home.department.id, doctorId: docA.profile.id });
-    const r = await answer(p.token, s.data.session.id, 'I have severe chest pain and I cannot breathe');
+    sessionId = s.data.session.id;
+    const r = await answer(p.token, sessionId, 'I have severe chest pain and I cannot breathe');
     assert.equal(r.data.emergency, true);
   });
 
@@ -103,31 +105,30 @@ describe('emergencies at the hospital', () => {
   const respond = (doctor, id) =>
     t.api(`/api/provider/alerts/${id}/acknowledge`, { method: 'POST', token: doctor.token, body: { actionTaken: 'Moved to resuscitation' } });
 
-  test('the assigned doctor sees it; a colleague at the hospital does not, and cannot respond', async () => {
-    const a = (await openFor(docA)).find((e) => e.flaggedReason.includes('chest pain'));
+  test('no doctor is assigned automatically; every doctor at the hospital sees it', async () => {
+    const a = (await openFor(docA)).find((e) => e.sessionId === sessionId);
+    const b = (await openFor(docB)).find((e) => e.sessionId === sessionId);
     alertId = a.alertId;
-    assert.deepEqual(a.assignedTo, { id: docA.profile.id, fullName: 'Asha Menon', isMe: true });
-    assert.equal(a.hospital.id, home.hospital.id);
-    assert.ok(!('patient' in a), 'the patient is not identified in the list');
-    assert.ok(!(await openFor(docB)).some((e) => e.alertId === alertId));
-    assert.equal((await respond(docB, alertId)).status, 403);
+    assert.equal(a.assignedToMe, false, 'not even the doctor the patient chose');
+    assert.equal(b.assignedToMe, false);
+    assert.equal(b.hospital.id, home.hospital.id);
+    assert.ok(!('patient' in b), 'the patient is not identified in the list');
+    const alert = await t.prisma.systemPrisma.emergencyAlert.findUnique({ where: { id: alertId } });
+    assert.equal(alert.doctorId, null);
   });
 
   test('doctors at other hospitals do not see it', async () => {
     assert.ok(!(await openFor(outsider)).some((e) => e.alertId === alertId));
   });
 
-  test('the hospital admin can assign it to any doctor there, and it moves to them', async () => {
+  test('once the hospital admin assigns it, only that doctor sees it, and it no longer escalates', async () => {
     const r = await t.api(`/api/hospital/emergencies/${alertId}/assign`, { method: 'POST', token: hospAdmin.token, body: { doctorId: docB.profile.id } });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    assert.equal((await openFor(docB)).find((e) => e.alertId === alertId).assignedTo.isMe, true);
-    // A no longer has it. (A still has the patient from the check-in they chose,
-    // but the emergency itself is now B's.)
+    assert.equal((await openFor(docB)).find((e) => e.alertId === alertId).assignedToMe, true);
     assert.ok(!(await openFor(docA)).some((e) => e.alertId === alertId));
     assert.equal((await respond(docA, alertId)).status, 403);
-    // Assigning stops automatic escalation (the hospital is handling it).
-    const alert = await t.prisma.systemPrisma.emergencyAlert.findUnique({ where: { id: alertId } });
-    assert.ok(alert.escalatedAt);
+    const { escalateAlert } = await import('../src/services/escalationService.js');
+    assert.equal(await escalateAlert(alertId), false, 'the hospital is handling it');
     // Not to a doctor of another hospital.
     const wrong = await t.api(`/api/hospital/emergencies/${alertId}/assign`, { method: 'POST', token: hospAdmin.token, body: { doctorId: outsider.profile.id } });
     assert.equal(wrong.status, 400);
@@ -139,22 +140,16 @@ describe('emergencies at the hospital', () => {
     assert.ok(!(await openFor(docB)).some((e) => e.alertId === alertId));
   });
 
-  test('an emergency no doctor is assigned to is open to every doctor at the hospital; the first to respond takes it', async () => {
-    const p = await t.registerPatient({ name: 'Unassigned Emergency' });
-    const s = await start(p.token, { hospitalId: home.hospital.id, departmentId: home.department.id });
+  test('without the hospital admin, the first doctor to respond takes it', async () => {
+    const p = await t.registerPatient({ name: 'Second Emergency' });
+    const s = await start(p.token, { hospitalId: home.hospital.id, departmentId: home.department.id, doctorId: docA.profile.id });
     await answer(p.token, s.data.session.id, 'I have severe chest pain and I cannot breathe');
-    // As if no doctor had been free when it was raised.
-    await t.prisma.systemPrisma.intakeSession.update({ where: { id: s.data.session.id }, data: { doctorId: null } });
-    await t.prisma.systemPrisma.emergencyAlert.updateMany({ where: { sessionId: s.data.session.id }, data: { doctorId: null } });
-
-    const forA = (await openFor(docA)).find((e) => e.sessionId === s.data.session.id);
     const forB = (await openFor(docB)).find((e) => e.sessionId === s.data.session.id);
-    assert.equal(forA.assignedTo, null);
-    assert.equal(forB.assignedTo, null);
-    assert.ok(!(await openFor(outsider)).some((e) => e.sessionId === s.data.session.id));
 
-    assert.equal((await respond(docB, forB.alertId)).status, 200);
-    const row = await t.prisma.systemPrisma.intakeSession.findUnique({ where: { id: s.data.session.id } });
-    assert.equal(row.doctorId, docB.profile.id);
+    const r = await respond(docB, forB.alertId);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.data.alert.doctorId, docB.profile.id);
+    assert.notEqual((await respond(docA, forB.alertId)).status, 200, 'already taken');
+    assert.ok(!(await openFor(docA)).some((e) => e.alertId === forB.alertId));
   });
 });
