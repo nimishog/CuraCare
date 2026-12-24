@@ -10,6 +10,6 @@
   "peerDependencies": {
     "@tailwindcss/vite": "^4",
     "@vitejs/plugin-react": "^4",
-    "vite": "^5 || ^6"
+    "vite": "^6.4.6"
   }
 }
