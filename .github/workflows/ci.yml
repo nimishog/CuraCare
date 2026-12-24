@@ -81,7 +81,7 @@ jobs:
         run: npm run test:db --workspace @curacare/node-api
       # The same checks deploy.yml runs on the live database after migrating it.
       - name: Checks of the migrated database
-        run: node --env-file=.env.test --run check:db
+        run: node --env-file=.env.test --test --test-timeout=60000 checks/database.check.js
         working-directory: apps/node-api
       - name: Tests with coverage (fails under 85% lines, 75% branches, 80% functions)
         run: npm run test:coverage --workspace @curacare/node-api
