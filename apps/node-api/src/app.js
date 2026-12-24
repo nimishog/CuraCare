@@ -40,7 +40,7 @@ export function createApp() {
   });
 
   app.get('/health', (req, res) => {
-    res.status(200).json({ success: true, message: 'CuraCare API Gateway is running' });
+    res.status(200).json({ success: true, message: 'CuraCare API Gateway is running', release: env.release });
   });
 
   app.use('/api', apiLimiter);

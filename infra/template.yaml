@@ -31,6 +31,10 @@ Parameters:
   FrontendUrls:
     Type: CommaDelimitedList
     Description: Vercel URLs of the citizen, provider, admin and hospital portals
+  Release:
+    Type: String
+    Default: ''
+    Description: Shown by GET /health, so a deploy can check that the new version is the live one
   EscalationMinutes:
     Type: Number
     Default: 10
@@ -131,6 +135,7 @@ Resources:
       Environment:
         Variables:
           NODE_ENV: production
+          RELEASE: !Ref Release
           DATABASE_URL: !Ref DatabaseUrl
           DB_POOL_MAX: '1'
           FRONTEND_URL: !Join [',', !Ref FrontendUrls]

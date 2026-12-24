@@ -13,6 +13,8 @@ const int = (value, fallback) => {
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   isProduction: process.env.NODE_ENV === 'production',
+  // Which deploy this is (commit and workflow run); set by the deploy workflow.
+  release: process.env.RELEASE || null,
   port: int(process.env.PORT, 5000),
   // Number of reverse proxies in front of the app (0 = none). Only set this
   // when actually behind a proxy, otherwise clients can spoof X-Forwarded-For

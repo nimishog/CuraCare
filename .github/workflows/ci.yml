@@ -1,13 +1,18 @@
 name: CI
 
+# Pull requests run this directly. On main, deploy.yml calls it as its test gate.
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      fail_on_purpose:
+        description: Fail one job, to prove that a failed test blocks the deploy (drill)
+        type: boolean
+        default: false
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }} # github.workflow is the caller's name
   cancel-in-progress: true
 
 permissions:
@@ -36,6 +41,10 @@ jobs:
     defaults:
       run: { working-directory: apps/ai-service }
     steps:
+      - name: Drill (fail on purpose)
+        if: inputs.fail_on_purpose
+        working-directory: .
+        run: echo "::error::Drill, failing the tests on purpose"; exit 1
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
@@ -70,6 +79,10 @@ jobs:
       - run: npm ci
       - name: Create test database (migrations, RLS, app role)
         run: npm run test:db --workspace @curacare/node-api
+      # The same checks deploy.yml runs on the live database after migrating it.
+      - name: Checks of the migrated database
+        run: node --env-file=.env.test --run check:db
+        working-directory: apps/node-api
       - name: Tests with coverage (fails under 85% lines, 75% branches, 80% functions)
         run: npm run test:coverage --workspace @curacare/node-api
       - name: Coverage summary

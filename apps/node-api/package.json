@@ -24,7 +24,8 @@
     "test": "node --env-file=.env.test --env-file-if-exists=.env.test.local --test --test-concurrency=1 --test-timeout=60000 \"test/**/*.test.js\"",
     "test:coverage": "mkdir -p coverage && node --env-file=.env.test --env-file-if-exists=.env.test.local --test --test-concurrency=1 --test-timeout=60000 --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=85 --test-coverage-branches=75 --test-coverage-functions=80 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"test/**/*.test.js\"",
     "test:db": "node --env-file=.env.test --env-file-if-exists=.env.test.local scripts/testDbSetup.js",
-    "db:init": "node scripts/dbInit.js"
+    "db:init": "node scripts/dbInit.js",
+    "check:db": "node --test --test-timeout=60000 checks/database.check.js"
   },
   "engines": {
     "node": ">=20.19"

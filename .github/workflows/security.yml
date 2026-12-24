@@ -6,16 +6,16 @@ name: Security
 # pip-audit, container image scans (Trivy) and an OWASP ZAP baseline scan of
 # the portal image (same security headers as production).
 
+# On main, deploy.yml calls it: a finding that fails the run also blocks the deploy.
 on:
-  push:
-    branches: [main]
+  workflow_call:
   pull_request:
   schedule:
     - cron: '41 3 * * 1' # weekly: new advisories for unchanged code
   workflow_dispatch:
 
 concurrency:
-  group: security-${{ github.ref }}
+  group: security-${{ github.workflow }}-${{ github.ref }} # github.workflow is the caller's name
   cancel-in-progress: true
 
 permissions:

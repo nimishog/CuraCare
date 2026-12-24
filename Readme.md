@@ -328,7 +328,7 @@ platform (ECS, Cloud Run, Fly.io) with a managed Postgres.
 
 ## CI/CD (GitHub Actions)
 
-**CI** (`.github/workflows/ci.yml`) runs on every push and PR, with these jobs in
+**CI** (`.github/workflows/ci.yml`) runs on every PR, and as the first step of every deploy, with these jobs in
 parallel: portal builds, AI tests, API tests against Postgres + pgvector, browser
 tests (on failure the Playwright report is uploaded), Lambda bundles + `sam validate --lint`,
 and Docker image builds + `docker compose config`. Dependabot keeps npm, pip,
@@ -347,20 +347,36 @@ Lambda runtimes (Node 22, Python 3.13), so it skips their major upgrades.
 | Fixable HIGH/CRITICAL dependency vulnerabilities (Trivy; accepted risks in `.trivyignore`, fixes forced past a pinned version with `overrides` in the root `package.json`, e.g. `mysql2` under Prisma) | Security | yes |
 | npm audit, pip-audit, Trivy scans of the three container images | Security | no (report) |
 
-The Security and CodeQL workflows also run weekly, so new advisories are caught for unchanged code.
+CI and Security also gate every deploy (below). The Security and CodeQL workflows also run weekly, so new advisories are caught for unchanged code.
 
-**Deploy** (`.github/workflows/deploy.yml`) starts when the **CI** workflow
-finishes successfully on `main`; a failed CI never deploys. It doesn't wait for the
-Security and CodeQL workflows, which run alongside CI and report separately. A
-manual run (Actions → Deploy → Run workflow) deploys without waiting for CI.
+**Deploy** (`.github/workflows/deploy.yml`) runs on every push to `main`, or by hand
+(Actions → Deploy → Run workflow). Each step starts only if the one before it passed:
 
-1. Neon migrations.
-2. `sam deploy` using AWS OIDC: short-lived credentials, no AWS keys in GitHub.
+1. **Tests:** everything in CI and Security, on throwaway databases. If anything
+   fails, production isn't touched. (CodeQL reports separately.)
+2. **Migrations** on the production database (Neon).
+3. **Post-migration tests** (`apps/node-api/checks/database.check.js`): the new API
+   code against the migrated production database. They check that every table and
+   column the code uses exists, that row-level security is still forced, and that
+   the API serves the catalog and refuses visitors. They are read-only and never
+   print patient data. If they fail, nothing is deployed.
+4. **Backend**, with `sam deploy` using AWS OIDC: short-lived credentials, no AWS keys in GitHub.
    It first checks the secrets: an empty one, or one containing whitespace
    (which `sam deploy` would cut off), stops the deploy with a clear error.
    Spaces in the Gmail App Password are removed, since Google shows it in groups of four.
-3. The four portals on Vercel, built with the new API and WebSocket URLs.
-4. A smoke test.
+   Then the **four portals** on Vercel, built with the new API and WebSocket URLs.
+5. **Smoke test** of the API and all four portals. If it fails, or a portal doesn't
+   deploy, the backend and the portals **go back to the previous version** together.
+
+A rollback doesn't undo migrations, and the old code runs on the new schema
+between steps 2 and 4. So keep every migration compatible with the code that is
+already live: add columns and tables first, and remove old ones in a later deploy.
+
+To prove the safety nets work, run Deploy by hand with **drill** set to `tests`,
+`post-migration tests` or `smoke test`: that step fails on purpose.
+
+The workflow has no `workflow_run` or `pull_request` trigger, because it holds the
+production secrets: only code already on `main` may run with them.
 
 One-time setup:
 

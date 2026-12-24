@@ -1,17 +1,30 @@
 name: Deploy
 
-# Runs after CI succeeds on main (or manually). Order:
-#   1. database migrations (Neon)  2. backend (AWS SAM, via OIDC: no stored AWS keys)
-#   3. portals (Vercel)            4. smoke test
+# Every push to main (or a manual run). Each step needs the one before it to pass:
+#   1. tests                   ci.yml and security.yml, on throwaway databases
+#   2. database migrations     Neon, production
+#   3. post-migration tests    read-only, the new code against the migrated production database
+#   4. backend (AWS SAM, via OIDC: no stored AWS keys), then the four portals (Vercel)
+#   5. smoke test              if it fails, the backend and portals go back to the previous version
+# Migrations are not undone by a rollback, and the old code runs on the new
+# schema during steps 3 and 4: keep each migration compatible with the code
+# that is already live (add first, remove in a later deploy).
+#
+# There is deliberately no workflow_run or pull_request trigger: this workflow
+# holds production secrets, so it must only ever run code that is on main.
 # Configure the `production` environment in GitHub (Settings > Environments) with the
 # secrets and variables listed in Readme.md; add required reviewers for manual approval.
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
+  push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      drill:
+        description: "Fail one step on purpose, to prove the pipeline stops or rolls back"
+        type: choice
+        options: [none, tests, post-migration tests, smoke test]
+        default: none
 
 concurrency:
   group: deploy-production
@@ -23,16 +36,30 @@ permissions:
 env:
   NODE_VERSION: 22
   PYTHON_VERSION: '3.13'
+  RELEASE: ${{ github.sha }}-${{ github.run_id }}
 
 jobs:
+  tests:
+    name: Tests
+    uses: ./.github/workflows/ci.yml
+    with:
+      fail_on_purpose: ${{ inputs.drill == 'tests' }}
+
+  security:
+    name: Security
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      security-events: write
+
   migrate:
     name: Database migrations
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    needs: [tests, security]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     steps:
       - uses: actions/checkout@v7
-        with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
       - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci --workspace @curacare/node-api --include-workspace-root=false
@@ -49,9 +76,28 @@ jobs:
           DATABASE_MIGRATION_URL: ${{ secrets.DATABASE_MIGRATION_URL }}
           APP_DB_PASSWORD: ${{ secrets.APP_DB_PASSWORD }}
 
+  post-migration:
+    name: Post-migration tests (production database, read-only)
+    needs: migrate
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci --workspace @curacare/node-api --include-workspace-root=false
+      - name: Drill (fail on purpose)
+        if: inputs.drill == 'post-migration tests'
+        run: echo "::error::Drill, failing the post-migration tests on purpose"; exit 1
+      - name: New API code against the migrated database
+        run: npm run check:db --workspace @curacare/node-api
+        env:
+          NODE_ENV: production
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
   backend:
     name: Backend (AWS Lambda)
-    needs: migrate
+    needs: post-migration
     runs-on: ubuntu-latest
     environment: production
     permissions:
@@ -60,12 +106,13 @@ jobs:
     outputs:
       api_url: ${{ steps.outputs.outputs.api_url }}
       ws_url: ${{ steps.outputs.outputs.ws_url }}
+      snapshot: ${{ steps.snapshot.outputs.uri }}
+      portals: ${{ steps.portals.outputs.live }}
     env:
       STACK_NAME: ${{ vars.STACK_NAME || 'curacare-prod' }}
       AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
     steps:
       - uses: actions/checkout@v7
-        with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
       - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - uses: actions/setup-python@v7
@@ -78,6 +125,33 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
       - run: npm ci
       - run: npm run build:lambda
+      # What is live now, for the rollback. The template is kept in SAM's private bucket.
+      - name: Save the live backend version
+        id: snapshot
+        run: |
+          infra/stack-snapshot.sh save "$STACK_NAME" snapshot
+          bucket=$(aws cloudformation describe-stacks --stack-name aws-sam-cli-managed-default \
+            --query "Stacks[0].Outputs[?OutputKey=='SourceBucket'].OutputValue" --output text)
+          uri="s3://$bucket/$STACK_NAME-previous/${{ github.run_id }}-${{ github.run_attempt }}"
+          aws s3 cp --recursive --only-show-errors snapshot "$uri"
+          echo "uri=$uri" >> "$GITHUB_OUTPUT"
+      - name: Save the live portal versions
+        id: portals
+        if: vars.VERCEL_ORG_ID != ''
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID_CITIZEN }} # required next to the org; any project will do
+          PORTALS: ${{ vars.CITIZEN_URL }} ${{ vars.PROVIDER_URL }} ${{ vars.ADMIN_URL }} ${{ vars.HOSPITAL_URL }}
+        run: |
+          npm install --global vercel@latest
+          live=()
+          for site in $PORTALS; do
+            url=$(vercel inspect "$site" --token="$VERCEL_TOKEN" 2>&1 | awk '$1=="url"{print $2; exit}')
+            [ -n "$url" ] || { echo "::error::Could not find the live version of $site"; exit 1; }
+            live+=("$url")
+          done
+          echo "live=${live[*]}" >> "$GITHUB_OUTPUT"
       - name: sam deploy
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -108,6 +182,7 @@ jobs:
             --no-fail-on-empty-changeset \
             --parameter-overrides \
               "Stage=prod" \
+              "Release=$RELEASE" \
               "DatabaseUrl=$DATABASE_URL" \
               "GeminiApiKey=$GEMINI_API_KEY" \
               "InternalApiKey=$INTERNAL_API_KEY" \
@@ -159,7 +234,6 @@ jobs:
           else echo "Vercel is not configured (VERCEL_ORG_ID / project ID): skipping ${{ matrix.app }}."; fi
       - uses: actions/checkout@v7
         if: steps.vercel.outputs.enabled == 'true'
-        with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
       - uses: actions/setup-node@v7
         if: steps.vercel.outputs.enabled == 'true'
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
@@ -170,18 +244,70 @@ jobs:
       - if: steps.vercel.outputs.enabled == 'true'
         run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
       - if: steps.vercel.outputs.enabled == 'true'
-        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          url=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          scripts/vercel-promote.sh "$url"
 
   smoke:
-    name: Smoke test
+    name: Smoke test (rolls back on failure)
     needs: [backend, frontends]
-    if: always() && needs.backend.result == 'success' && needs.frontends.result != 'failure'
+    if: ${{ !cancelled() && needs.backend.result == 'success' }}
     runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      API: ${{ needs.backend.outputs.api_url }}
+      PORTALS: ${{ vars.CITIZEN_URL }} ${{ vars.PROVIDER_URL }} ${{ vars.ADMIN_URL }} ${{ vars.HOSPITAL_URL }}
+      STACK_NAME: ${{ vars.STACK_NAME || 'curacare-prod' }}
     steps:
-      - name: API health and catalog
+      - uses: actions/checkout@v7
+      - name: Smoke test (API and portals)
+        id: smoke
         env:
-          API: ${{ needs.backend.outputs.api_url }}
+          FRONTENDS: ${{ needs.frontends.result }}
+          DRILL: ${{ inputs.drill }}
         run: |
-          curl -fsS "$API/health"
-          curl -fsS "$API/api/catalog/hospitals" | head -c 300
-          test "$(curl -s -o /dev/null -w '%{http_code}' "$API/api/citizen/history")" = 401
+          [ "$FRONTENDS" = success ] || { echo "::error::A portal failed to deploy"; exit 1; }
+          [ "$DRILL" != "smoke test" ] || { echo "::error::Drill, failing the smoke test on purpose"; exit 1; }
+          EXPECT_RELEASE=$RELEASE scripts/smoke.sh "$API" $PORTALS
+
+      # Backend and portals go back together, so they always match each other.
+      - uses: aws-actions/configure-aws-credentials@v6
+        if: failure() && steps.smoke.outcome == 'failure'
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      - name: Roll back the backend
+        id: rollback
+        if: failure() && steps.smoke.outcome == 'failure'
+        run: |
+          aws s3 cp --recursive --only-show-errors "${{ needs.backend.outputs.snapshot }}" snapshot
+          infra/stack-snapshot.sh restore "$STACK_NAME" snapshot
+      - name: Roll back the portals
+        id: rollback-portals
+        # Even if the backend's rollback failed: put back as much as possible.
+        if: failure() && steps.smoke.outcome == 'failure' && needs.backend.outputs.portals != ''
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          PROJECTS: ${{ vars.VERCEL_PROJECT_ID_CITIZEN }} ${{ vars.VERCEL_PROJECT_ID_PROVIDER }} ${{ vars.VERCEL_PROJECT_ID_ADMIN }} ${{ vars.VERCEL_PROJECT_ID_HOSPITAL }}
+          PREVIOUS: ${{ needs.backend.outputs.portals }}
+        run: |
+          npm install --global vercel@latest
+          projects=($PROJECTS) previous=($PREVIOUS) failed=0
+          for i in "${!projects[@]}"; do
+            VERCEL_PROJECT_ID=${projects[$i]} scripts/vercel-promote.sh "${previous[$i]}" || failed=1
+          done
+          exit $failed
+      - name: Check the restored version
+        if: failure() && steps.rollback.outcome == 'success'
+        run: |
+          if curl -fsS --max-time 60 "$API/health" | grep -qF "$RELEASE"; then
+            echo "::error::The failed version is still live"; exit 1
+          fi
+          scripts/smoke.sh "$API" $PORTALS
+          echo "### Rolled back: the new version failed its smoke test, and the previous one is live again" >> "$GITHUB_STEP_SUMMARY"
